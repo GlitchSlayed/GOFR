@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
-import 'package:yaru/yaru.dart';
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from Canonical ubuntu_init for GOFR on 2026-12-16. See UPSTREAM.md.
+import 'package:material_ui/material_ui.dart';
 
 class WelcomeLink extends StatelessWidget {
   const WelcomeLink({
@@ -16,14 +17,13 @@ class WelcomeLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final showFocusBorder = YaruTheme.maybeOf(context)?.focusBorders ?? false;
-    final button = TextButton(
+    return TextButton(
       onPressed: onPressed,
       focusNode: focusNode,
       style: TextButton.styleFrom(
         foregroundColor: theme.colorScheme.onSurface,
         padding: EdgeInsets.zero,
-        minimumSize: Size.zero,
+        minimumSize: const Size(44, 44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         textStyle: theme.textTheme.bodyMedium!.copyWith(
           decoration: TextDecoration.underline,
@@ -31,11 +31,5 @@ class WelcomeLink extends StatelessWidget {
       ),
       child: Text(label),
     );
-    return showFocusBorder
-        ? YaruFocusBorder.primary(
-            borderRadius: BorderRadius.circular(kYaruButtonRadius),
-            child: button,
-          )
-        : button;
   }
 }

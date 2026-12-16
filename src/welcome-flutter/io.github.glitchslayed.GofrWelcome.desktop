@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to GOFR
+Comment=Explore the Strata desktop, startup and recovery
+Exec=/usr/bin/gofr-welcome
+Icon=io.github.glitchslayed.GofrWelcome
+Terminal=false
+Categories=System;
+Actions=Highlights;
+
+[Desktop Action Highlights]
+Name=What’s new
+Exec=/usr/bin/gofr-welcome --whats-new

@@ -1,0 +1,7 @@
+.dart_tool/
+.flutter-plugins*
+build/
+linux/flutter/ephemeral/
+linux/flutter/generated_*
+__pycache__/
+*.pyc

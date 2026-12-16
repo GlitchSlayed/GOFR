@@ -1,0 +1,60 @@
+# Welcome to GOFR
+
+An independent fork of [Canonical’s Flutter first-run Welcome](UPSTREAM.md)
+for **Strata Shell on Wayland**. This is a desktop tour, not an installer.
+It runs as the signed-in user. It never changes the login session, storage,
+boot settings or software sources.
+
+- Press **Super** to find apps in Activities. The tour also covers shortcuts,
+  startup, backups and where to find Welcome again.
+- **Open Strata Settings** is optional. It starts only the installed
+  `/usr/bin/strata-settings` on request. If unavailable, continue without it.
+- Welcome supports keyboard traversal, reduced motion, high contrast, scaled
+  text, and narrow windows. The initial copy is in English.
+
+## Build and check on Linux x86-64
+
+Use Flutter **3.50.3** (Dart 3.14.3), Clang, CMake, Ninja, pkg-config, GTK 3
+development files and desktop-file-utils. From this directory:
+
+```sh
+flutter pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --no-pub
+flutter test --no-pub
+desktop-file-validate *.desktop
+flutter build linux --release --no-pub
+build/linux/x64/release/bundle/gofr-welcome
+```
+
+The default mode replays the tour. Pass `--whats-new` to see the returning
+user view. To capture the real Flutter widgets, use a fresh output directory:
+
+```sh
+captures=$(mktemp -d)
+GOFR_CAPTURE_DIR="$captures" flutter test --no-pub test/preview_test.dart
+printf 'Widget renders: %s\n' "$captures"
+```
+
+## First login and packaging
+
+`python3 tool/stage.py build/linux/x64/release/bundle build/staged-welcome`
+copies the bundle, desktop files, icon and license material into a **new**
+directory. Nothing is installed. The staged first-login entry targets
+`XDG_CURRENT_DESKTOP=X-Strata` and runs `gofr-welcome --once`. The Strata
+session packager must expose that desktop name and run XDG autostart.
+No GNOME session or second compositor is required.
+
+**Finish** in first-login mode creates an empty marker under
+`$XDG_STATE_HOME/gofr/welcome-45.complete` (default
+`~/.local/state/gofr/welcome-45.complete`). Closing early leaves it unset.
+A failed write offers a retry. Manual launches never write this marker.
+
+This branch keeps the new app separate from the old RPM’s GTK boot selector.
+Do **not** ship both under the same executable name. The image integration must
+replace the old selector, test login and Settings in a real Strata session,
+and supply matching GPL source and notices before distributing binaries.
+A passing widget test does not validate native display, input or boot support.
+
+See [UPSTREAM.md](UPSTREAM.md), the [file-level import manifest](upstream.json)
+and [GPLv3](LICENSE) for origin and redistribution terms.

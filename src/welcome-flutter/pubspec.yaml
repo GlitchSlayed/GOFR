@@ -1,0 +1,16 @@
+name: gofr_welcome
+description: An independent GOFR fork of the Ubuntu Init Welcome screen.
+publish_to: none
+version: 45.1.0+1
+environment:
+  sdk: '>=3.13.0 <4.0.0'
+  flutter: '>=3.50.3'
+dependencies:
+  material_ui: ^1.11.1
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

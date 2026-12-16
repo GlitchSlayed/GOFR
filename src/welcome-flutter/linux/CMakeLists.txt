@@ -1,14 +1,13 @@
+# Modified by GOFR on 2026-12-16: local application ID and GTK host.
 cmake_minimum_required(VERSION 3.10)
 project(runner LANGUAGES CXX)
 
-set(BINARY_NAME "ubuntu_init")
-set(APPLICATION_ID "com.canonical.ubuntu_init")
+set(BINARY_NAME "gofr-welcome")
+set(APPLICATION_ID "io.github.glitchslayed.GofrWelcome")
 
 cmake_policy(SET CMP0063 NEW)
 
 set(CMAKE_INSTALL_RPATH "$ORIGIN/lib")
-
-set(USE_LIBHANDY ON)
 
 # Root filesystem for cross-building.
 if(FLUTTER_TARGET_PLATFORM_SYSROOT)

@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
-import 'package:ubuntu_init/pages/welcome/widgets/welcome_constants.dart';
-import 'package:ubuntu_init/pages/welcome/widgets/welcome_link.dart';
-import 'package:ubuntu_init/pages/welcome/widgets/welcome_placeholders.dart';
-import 'package:ubuntu_init/pages/welcome/widgets/welcome_release_highlights.dart';
-import 'package:ubuntu_init/pages/welcome/widgets/welcome_title.dart';
-import 'package:ubuntu_wizard/ubuntu_wizard.dart';
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from Canonical ubuntu_init for GOFR on 2026-12-16. See UPSTREAM.md.
+import 'package:material_ui/material_ui.dart';
+import 'package:gofr_welcome/pages/welcome/widgets/welcome_constants.dart';
+import 'package:gofr_welcome/pages/welcome/widgets/welcome_link.dart';
+import 'package:gofr_welcome/gofr/copy.dart';
+import 'package:gofr_welcome/pages/welcome/widgets/welcome_release_highlights.dart';
+import 'package:gofr_welcome/pages/welcome/widgets/welcome_title.dart';
 
 /// The optional What's new view shown in place of the welcome message.
 class WelcomeWhatsNew extends StatelessWidget {
@@ -22,9 +23,7 @@ class WelcomeWhatsNew extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(
-        maxWidth: kWelcomeContentMaxWidth,
-      ),
+      constraints: const BoxConstraints(maxWidth: kWelcomeContentMaxWidth),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -33,14 +32,9 @@ class WelcomeWhatsNew extends StatelessWidget {
             focusNode: titleFocusNode,
           ),
           const SizedBox(height: kWizardBarSpacing),
-          const WelcomeReleaseHighlights(
-            subtitle: kWelcomeWhatsNewSubtitlePlaceholder,
-          ),
+          const WelcomeReleaseHighlights(subtitle: kWhatsNewSubtitle),
           const SizedBox(height: kWizardBarSpacing * 2),
-          WelcomeLink(
-            label: kWelcomeBackToWelcome,
-            onPressed: onBack,
-          ),
+          WelcomeLink(label: kWelcomeBackToWelcome, onPressed: onBack),
         ],
       ),
     );

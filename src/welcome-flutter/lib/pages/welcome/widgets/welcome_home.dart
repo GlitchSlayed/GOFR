@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
-import 'package:ubuntu_init/pages/welcome/welcome_l10n.dart';
-import 'package:ubuntu_init/pages/welcome/widgets/welcome_constants.dart';
-import 'package:ubuntu_init/pages/welcome/widgets/welcome_link.dart';
-import 'package:ubuntu_init/pages/welcome/widgets/welcome_placeholders.dart';
-import 'package:ubuntu_init/pages/welcome/widgets/welcome_title.dart';
-import 'package:ubuntu_wizard/ubuntu_wizard.dart';
-import 'package:yaru/yaru.dart';
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from Canonical ubuntu_init for GOFR on 2026-12-16. See UPSTREAM.md.
+import 'package:material_ui/material_ui.dart';
+import 'package:gofr_welcome/pages/welcome/welcome_l10n.dart';
+import 'package:gofr_welcome/pages/welcome/widgets/welcome_constants.dart';
+import 'package:gofr_welcome/pages/welcome/widgets/welcome_link.dart';
+import 'package:gofr_welcome/gofr/copy.dart';
+import 'package:gofr_welcome/pages/welcome/widgets/welcome_title.dart';
 
 const _welcomeLeadMaxWidth = 640.0;
 const _welcomePlanConnectorWidth = 28.0;
@@ -37,9 +37,7 @@ class WelcomeHome extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: kWelcomeContentMaxWidth,
-          ),
+          constraints: const BoxConstraints(maxWidth: kWelcomeContentMaxWidth),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -75,9 +73,7 @@ class WelcomeHome extends StatelessWidget {
         const WelcomePlan(),
         const SizedBox(height: kWizardSpacing * 2),
         ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: kWelcomeContentMaxWidth,
-          ),
+          constraints: const BoxConstraints(maxWidth: kWelcomeContentMaxWidth),
           child: WelcomeLink(
             label: kWelcomeSeeWhatsNew,
             onPressed: onSeeWhatsNew,
@@ -103,30 +99,28 @@ class WelcomePlan extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: _welcomePlanMaxWidth),
         child: Wrap(
           alignment: WrapAlignment.center,
+          runSpacing: 16,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             const _PlanEntry(
-              icon: YaruIcons.log_in,
-              label: kWelcomePartAccount,
+              icon: Icons.layers_outlined,
+              label: kWelcomePartDesktop,
             ),
             const _PlanConnector(),
             const _PlanEntry(
-              icon: YaruIcons.colors,
-              label: kWelcomePartPreferences,
+              icon: Icons.keyboard_outlined,
+              label: kWelcomePartShortcuts,
             ),
             const _PlanConnector(),
             const _PlanEntry(
-              icon: YaruIcons.application_bag,
-              label: kWelcomePartSoftware,
+              icon: Icons.power_settings_new,
+              label: kWelcomePartBoot,
             ),
             const _PlanConnector(),
-            const _PlanEntry(
-              icon: YaruIcons.folder,
-              label: kWelcomePartFiles,
-            ),
+            const _PlanEntry(icon: Icons.restore, label: kWelcomePartRecovery),
             const _PlanConnector(),
             const _PlanEntry(
-              icon: YaruIcons.ok,
+              icon: Icons.check_circle_outline,
               label: kWelcomePartReady,
             ),
           ],
@@ -148,16 +142,9 @@ class _PlanEntry extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          icon,
-          size: kYaruIconSize,
-          color: theme.colorScheme.onSurface,
-        ),
+        Icon(icon, size: 22, color: theme.colorScheme.onSurface),
         const SizedBox(width: kWizardSpacing / 2),
-        Text(
-          label,
-          style: theme.textTheme.titleSmall,
-        ),
+        Flexible(child: Text(label, style: theme.textTheme.titleSmall)),
       ],
     );
   }

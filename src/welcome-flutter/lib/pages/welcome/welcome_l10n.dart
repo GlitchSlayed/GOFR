@@ -1,13 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import 'package:flutter/widgets.dart';
-import 'package:ubuntu_init/ubuntu_init.dart';
 
-abstract class WelcomeLocalizations extends UbuntuInitLocalizations {
-  WelcomeLocalizations(super.locale);
-
-  static UbuntuInitLocalizations of(BuildContext context) {
-    return Localizations.of<UbuntuInitLocalizations>(
-      context,
-      UbuntuInitLocalizations,
-    )!;
-  }
+class WelcomeLocalizations {
+  const WelcomeLocalizations();
+  static WelcomeLocalizations of(BuildContext _) =>
+      const WelcomeLocalizations();
+  String welcomePageHeader(String product) => 'Welcome to $product';
 }

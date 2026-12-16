@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="215" viewBox="0 0 220 215">
+ <defs>
+  <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
+   <stop stop-color="#b7fff1"/><stop offset=".55" stop-color="#6ee8c7"/><stop offset="1" stop-color="#26becc"/>
+  </linearGradient>
+  <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+   <stop stop-color="#5fdbec"/><stop offset="1" stop-color="#3889ed"/>
+  </linearGradient>
+  <linearGradient id="night" x1="0" y1="0" x2="1" y2="1">
+   <stop stop-color="#4186df"/><stop offset="1" stop-color="#5652a8"/>
+  </linearGradient>
+  <path id="plate" d="M16 77 Q9 73 16 69 L102 26 Q110 22 118 26 L204 69 Q211 73 204 77 L118 120 Q110 124 102 120Z"/>
+ </defs>
+ <g opacity=".23" stroke="#88d5eb" fill="none" stroke-width=".7">
+  <path d="M4 46L215 151M4 80L215 185M4 114L184 204M215 43L4 148M215 77L4 182M215 111L34 201"/>
+  <circle cx="110" cy="106" r="97"/><circle cx="110" cy="106" r="84"/>
+ </g>
+ <g xmlns:xlink="http://www.w3.org/1999/xlink">
+  <use xlink:href="#plate" y="69" fill="#26397a"/>
+  <use xlink:href="#plate" y="61" fill="url(#night)"/>
+  <use xlink:href="#plate" y="38" fill="#205394"/>
+  <use xlink:href="#plate" y="30" fill="url(#blue)"/>
+  <use xlink:href="#plate" y="8" fill="#177679"/>
+  <use xlink:href="#plate" fill="url(#ice)"/>
+ </g>
+ <path d="M147 62L113 45 58 73 110 100 162 74 116 74 98 83" fill="none" stroke="#0c3545" stroke-width="9" stroke-linejoin="round"/>
+ <path d="M20 116V93M201 117V94M110 167V140" fill="none" stroke="#cffdf4" stroke-width="1" stroke-dasharray="2 4"/>
+</svg>

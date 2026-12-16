@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from Canonical ubuntu_init for GOFR on 2026-12-16. See UPSTREAM.md.
+import 'package:gofr_welcome/gofr/identity.dart';
+
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
-import 'package:yaru/yaru.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The dark, full-window background used by the welcome page.
 class WelcomeBackground extends StatelessWidget {
@@ -12,12 +15,13 @@ class WelcomeBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    if (colorScheme.isHighContrast) {
+    if (MediaQuery.highContrastOf(context) ||
+        MediaQuery.disableAnimationsOf(context)) {
       return ColoredBox(color: colorScheme.surface, child: child);
     }
 
     return ColoredBox(
-      color: YaruColors.jet,
+      color: ink,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -27,8 +31,8 @@ class WelcomeBackground extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  YaruColors.porcelain.withValues(alpha: 0),
-                  YaruColors.porcelain.withValues(alpha: 0.05),
+                  Colors.white.withValues(alpha: 0),
+                  Colors.white.withValues(alpha: 0.05),
                 ],
                 stops: const [0.06, 1],
               ),
@@ -65,10 +69,10 @@ class _WelcomeGlowPainter extends CustomPainter {
         Offset.zero,
         1,
         [
-          YaruColors.orange.withValues(alpha: 0.34),
-          YaruColors.red.withValues(alpha: 0.20),
-          YaruColors.magenta.withValues(alpha: 0.10),
-          YaruColors.magenta.withValues(alpha: 0),
+          ice.withValues(alpha: 0.34),
+          ocean.withValues(alpha: 0.20),
+          iris.withValues(alpha: 0.10),
+          iris.withValues(alpha: 0),
         ],
         const [0, 0.32, 0.55, 0.75],
       );

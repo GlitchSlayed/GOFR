@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to GOFR
+Exec=/usr/bin/gofr-welcome --once
+TryExec=/usr/bin/gofr-welcome
+Terminal=false
+OnlyShowIn=X-Strata;

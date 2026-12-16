@@ -1,10 +1,8 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ubuntu_init/pages/welcome/welcome_model.dart';
-import 'package:ubuntu_init/pages/welcome/welcome_widgets.dart';
-import 'package:ubuntu_provision/interfaces.dart';
-import 'package:ubuntu_wizard/ubuntu_wizard.dart';
-import 'package:yaru/yaru.dart';
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from Canonical ubuntu_init for GOFR on 2026-12-16. See UPSTREAM.md.
+import 'package:material_ui/material_ui.dart';
+import 'package:gofr_welcome/pages/welcome/welcome_model.dart';
+import 'package:gofr_welcome/pages/welcome/welcome_widgets.dart';
 
 const _welcomeTransitionDuration = Duration(milliseconds: 300);
 const _welcomeTransitionCurve = Curves.ease;
@@ -16,23 +14,22 @@ const _welcomeHorizontalPadding = 40.0;
 
 enum WelcomeMode { firstBoot, existingUser }
 
-class WelcomePage extends ConsumerStatefulWidget with ProvisioningPage {
+class WelcomePage extends StatefulWidget {
   const WelcomePage({
+    required this.onStart,
     this.mode = WelcomeMode.firstBoot,
     super.key,
   });
 
   final WelcomeMode mode;
+  final VoidCallback onStart;
 
   @override
-  Future<bool> load(BuildContext context, WidgetRef ref) =>
-      ref.read(welcomeModelProvider.notifier).init();
-
-  @override
-  ConsumerState<WelcomePage> createState() => _WelcomePageState();
+  State<WelcomePage> createState() => _WelcomePageState();
 }
 
-class _WelcomePageState extends ConsumerState<WelcomePage> {
+class _WelcomePageState extends State<WelcomePage> {
+  final welcomeState = WelcomeModel();
   final _mascotKey = GlobalKey<WelcomeMascotState>();
   final _homeTitleFocusNode = FocusNode();
   final _whatsNewTitleFocusNode = FocusNode();
@@ -56,8 +53,9 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   }
 
   void _finishIntro() {
-    ref.read(welcomeModelProvider.notifier).markIntroPlayed();
+    welcomeState.markIntroPlayed();
     _mascotKey.currentState?.finish();
+    widget.onStart();
   }
 
   void _showWhatsNewPane() {
@@ -76,120 +74,96 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final welcomeState = ref.watch(welcomeModelProvider);
-    final product = welcomeState.productInfo.toString();
+    final product = welcomeState.productInfo;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final transitionDuration =
-        reduceMotion ? Duration.zero : _welcomeTransitionDuration;
-    final yaruTheme = YaruTheme.maybeOf(context) ?? const YaruThemeData();
+    final transitionDuration = reduceMotion
+        ? Duration.zero
+        : _welcomeTransitionDuration;
     final isExistingUser = widget.mode == WelcomeMode.existingUser;
 
-    return YaruTheme(
-      data: yaruTheme.copyWith(themeMode: ThemeMode.dark),
-      child: Builder(
-        builder: (context) => Theme(
-          data: Theme.of(context).customize(),
-          child: WelcomeBackground(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Scaffold(
-                  backgroundColor: Colors.transparent,
-                  body: SafeArea(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(
-                        top: kWizardSpacing * 2,
-                        bottom: kWizardSpacing,
-                        left: _welcomeHorizontalPadding,
-                        right: _welcomeHorizontalPadding,
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: Column(
-                          children: [
-                            AnimatedContainer(
-                              duration: transitionDuration,
-                              curve: _welcomeTransitionCurve,
-                              width: double.infinity,
-                              height: _showWhatsNew
-                                  ? WelcomeMascot.compactSize
-                                  : WelcomeMascot.size,
-                              child: FittedBox(
-                                child: WelcomeMascot(
-                                  key: _mascotKey,
-                                  played: welcomeState.introPlayed,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: kWizardSpacing / 2),
-                            _WelcomeContentReveal(
-                              child: isExistingUser
-                                  ? WelcomeExistingUser(
-                                      product: product,
-                                      titleFocusNode: _homeTitleFocusNode,
-                                    )
-                                  : Stack(
-                                      alignment: Alignment.topCenter,
-                                      children: [
-                                        _WelcomePane(
-                                          visible: !_showWhatsNew,
-                                          hiddenOffset: const Offset(
-                                            0,
-                                            -_welcomePaneHiddenOffset,
-                                          ),
-                                          duration: transitionDuration,
-                                          child: WelcomeHome(
-                                            product: product,
-                                            onSeeWhatsNew: _showWhatsNewPane,
-                                            titleFocusNode: _homeTitleFocusNode,
-                                            seeWhatsNewFocusNode:
-                                                _seeWhatsNewFocusNode,
-                                          ),
-                                        ),
-                                        _WelcomePane(
-                                          visible: _showWhatsNew,
-                                          hiddenOffset: const Offset(
-                                            0,
-                                            _welcomePaneHiddenOffset,
-                                          ),
-                                          duration: transitionDuration,
-                                          child: WelcomeWhatsNew(
-                                            product: product,
-                                            onBack: _showWelcome,
-                                            titleFocusNode:
-                                                _whatsNewTitleFocusNode,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                          ],
-                        ),
+    return WelcomeBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(
+              top: kWizardSpacing * 2,
+              bottom: kWizardSpacing,
+              left: _welcomeHorizontalPadding,
+              right: _welcomeHorizontalPadding,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                children: [
+                  AnimatedContainer(
+                    duration: transitionDuration,
+                    curve: _welcomeTransitionCurve,
+                    width: double.infinity,
+                    height: _showWhatsNew || isExistingUser
+                        ? WelcomeMascot.compactSize
+                        : WelcomeMascot.size,
+                    child: FittedBox(
+                      child: WelcomeMascot(
+                        key: _mascotKey,
+                        played: welcomeState.introPlayed,
                       ),
                     ),
                   ),
-                  bottomNavigationBar: WizardBar(
-                    showPageIndicator: false,
-                    trailing: [
-                      NextWizardButton(
-                        label: isExistingUser ? null : kWelcomeStart,
-                        onNext: _finishIntro,
-                      ),
-                    ],
+                  const SizedBox(height: kWizardSpacing / 2),
+                  _WelcomeContentReveal(
+                    child: isExistingUser
+                        ? WelcomeExistingUser(
+                            product: product,
+                            titleFocusNode: _homeTitleFocusNode,
+                          )
+                        : Stack(
+                            alignment: Alignment.topCenter,
+                            children: [
+                              _WelcomePane(
+                                visible: !_showWhatsNew,
+                                hiddenOffset: const Offset(
+                                  0,
+                                  -_welcomePaneHiddenOffset,
+                                ),
+                                duration: transitionDuration,
+                                child: WelcomeHome(
+                                  product: product,
+                                  onSeeWhatsNew: _showWhatsNewPane,
+                                  titleFocusNode: _homeTitleFocusNode,
+                                  seeWhatsNewFocusNode: _seeWhatsNewFocusNode,
+                                ),
+                              ),
+                              _WelcomePane(
+                                visible: _showWhatsNew,
+                                hiddenOffset: const Offset(
+                                  0,
+                                  _welcomePaneHiddenOffset,
+                                ),
+                                duration: transitionDuration,
+                                child: WelcomeWhatsNew(
+                                  product: product,
+                                  onBack: _showWelcome,
+                                  titleFocusNode: _whatsNewTitleFocusNode,
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: kYaruTitleBarHeight,
-                  // The window is intentionally headless; keep a transparent
-                  // drag area so the frameless window can still be moved.
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onPanStart: (_) => YaruWindow.drag(context),
-                    child: const SizedBox.expand(),
-                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                FilledButton(
+                  onPressed: _finishIntro,
+                  child: const Text(kWelcomeStart),
                 ),
               ],
             ),
@@ -217,8 +191,10 @@ class _WelcomeContentReveal extends StatelessWidget {
       duration: total,
       builder: (context, value, child) {
         final delayFraction = delay.inMilliseconds / total.inMilliseconds;
-        final progress =
-            ((value - delayFraction) / (1 - delayFraction)).clamp(0.0, 1.0);
+        final progress = ((value - delayFraction) / (1 - delayFraction)).clamp(
+          0.0,
+          1.0,
+        );
         return Opacity(
           opacity: _welcomeContentRevealCurve.transform(progress),
           child: child,

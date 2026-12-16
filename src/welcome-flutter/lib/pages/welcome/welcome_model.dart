@@ -1,25 +1,9 @@
-import 'dart:async';
+// SPDX-License-Identifier: GPL-3.0-only
+// GOFR, 2026-12-16: remove Canonical’s Ubuntu provisioning service dependency.
+import 'package:gofr_welcome/gofr/identity.dart';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ubuntu_provision/ubuntu_provision.dart';
-import 'package:ubuntu_service/ubuntu_service.dart';
-
-typedef WelcomeState = ({bool introPlayed, ProductInfo productInfo});
-
-final welcomeModelProvider = NotifierProvider<WelcomeModel, WelcomeState>(
-  WelcomeModel.new,
-);
-
-class WelcomeModel extends Notifier<WelcomeState> {
-  @override
-  WelcomeState build() => (
-        introPlayed: false,
-        productInfo: getService<ProductService>().getProductInfo(),
-      );
-
-  Future<bool> init() async => true;
-
-  void markIntroPlayed() {
-    state = (introPlayed: true, productInfo: state.productInfo);
-  }
+class WelcomeModel {
+  bool introPlayed = false;
+  String get productInfo => product;
+  void markIntroPlayed() => introPlayed = true;
 }
