@@ -1,0 +1,29 @@
+{
+  "repository": "https://github.com/canonical/ubuntu-desktop-provision",
+  "revision": "face961357db6e3c778158703b8004b2e46d2c52",
+  "path": "apps/ubuntu_init",
+  "blobs": {
+    ".fvmrc": "afe7b6ea04403adf086b3b5982c41942b30de1ad",
+    "LICENSE": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
+    "apps/ubuntu_init/lib/pages/welcome/welcome_l10n.dart": "6de73928564f5d095bab4c9bcf6de076cf51375f",
+    "apps/ubuntu_init/lib/pages/welcome/welcome_model.dart": "4322192965a228c32ff6526296635f904cc76c8a",
+    "apps/ubuntu_init/lib/pages/welcome/welcome_page.dart": "f7b3a43ed47fe035430edae606c04189cfff044b",
+    "apps/ubuntu_init/lib/pages/welcome/welcome_widgets.dart": "eebbdb83c648c0bd27616d601ef3a91ae9538256",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_background.dart": "77e733b7513302ca3b3862af5d6e5ce2e24beca9",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_constants.dart": "c71226614e5f473170cc6c356bd320dad51c3922",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_existing_user.dart": "c6618e648449c2df16125772309f3da09721fe48",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_home.dart": "f2a5ea91e26f71262fc194f04d688f9e26daccc2",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_link.dart": "6a376185e9f4827db00ed27d510064825d4de582",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_mascot.dart": "7bc98a17898d7a82dd8151de0554037a73c4641b",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_placeholders.dart": "ceb1ec5c944b4549bf62cb0793a496e864c84426",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_release_highlights.dart": "aa319cf79ae30fb976d6c7ae24ec4871d3fa5fa1",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_title.dart": "9d3ab921d1102e78640c3ce7e2190b82f15a218e",
+    "apps/ubuntu_init/lib/pages/welcome/widgets/welcome_whats_new.dart": "c44ffdeeedade7e7e29ae757a6b747b505bec1cd",
+    "apps/ubuntu_init/linux/.gitignore": "2b96011ee79fbb2456a9af97acd579b74e0352d4",
+    "apps/ubuntu_init/linux/CMakeLists.txt": "eef45e8d6a4c7cee1cf72eb41de494cb08c6aeb0",
+    "apps/ubuntu_init/linux/flutter/CMakeLists.txt": "d5bd01648a96d50136b2a97c8bb9aa5b711f6c39",
+    "apps/ubuntu_init/linux/main.cc": "e7c5c54370372a4cdde7288a32733998d87bd767",
+    "apps/ubuntu_init/linux/my_application.cc": "4a1fe719dbe59bea18d9765984efc1c6af905754",
+    "apps/ubuntu_init/linux/my_application.h": "72271d5e41701cfbffad74d38640bf9cc7c1f7be"
+  }
+}
