@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: MIT
+ * Yaru-inspired orange and aubergine, local to this application.
+ * Libadwaita owns surfaces, text, focus, spacing and high-contrast mode. */
+window.yaru-gofr {
+  --accent-bg-color: #b43c0b;
+  --accent-fg-color: white;
+  --accent-color: #b43c0b;
+}
+window.yaru-gofr headerbar {
+  box-shadow: inset 0 -2px #e95420;
+}
+window.yaru-gofr button.suggested-action {
+  background-image: linear-gradient(120deg, #942f1d, #bd3f0c);
+  color: white;
+  padding: 11px 28px;
+}
+window.yaru-gofr button.suggested-action:hover {
+  background-image: linear-gradient(120deg, #772953, #ab340a);
+}
+@media (prefers-color-scheme: dark) {
+  window.yaru-gofr { --accent-color: #ff9b6f; }
+}

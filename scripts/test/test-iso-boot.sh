@@ -11,7 +11,7 @@ OUT_DIR="${ROOT_DIR}/out"
 
 ISO_IMAGE="${1:-}"
 if [ -z "${ISO_IMAGE}" ]; then
-    for candidate in "${OUT_DIR}"/gofr-netinstall-*.iso "${OUT_DIR}"/gofr-*.iso; do
+    for candidate in "${OUT_DIR}"/gofr-netinstall-*.iso; do
         if [ -f "${candidate}" ]; then
             ISO_IMAGE="${candidate}"
             break
@@ -20,7 +20,7 @@ if [ -z "${ISO_IMAGE}" ]; then
 fi
 
 if [ -z "${ISO_IMAGE}" ] || [ ! -f "${ISO_IMAGE}" ]; then
-    echo "ERROR: ISO image not found in ${OUT_DIR}. Run 'make iso' first." >&2
+    echo "ERROR: ISO image not found in ${OUT_DIR}. Run 'make smoke-iso' first." >&2
     exit 1
 fi
 
@@ -57,7 +57,7 @@ trap 'rm -rf "${WORK_DIR}"' EXIT
 
 SERIAL_LOG="${WORK_DIR}/serial.log"
 
-echo "=== Booting GOFR Installable ISO in QEMU UEFI ==="
+echo "=== Booting legacy GOFR EFI-only fixture in QEMU UEFI ==="
 
 KVM_ARG=()
 CPU_ARG=("-cpu" "max")

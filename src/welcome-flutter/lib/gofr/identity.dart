@@ -2,10 +2,10 @@
 import 'package:material_ui/material_ui.dart';
 
 const product = 'GOFR 45';
-const ink = Color(0xff112235);
-const ice = Color(0xff94f8d9);
-const ocean = Color(0xff3394c4);
-const iris = Color(0xff6759ac);
+const ink = Color(0xff291c2a);
+const ice = Color(0xffffa47c);
+const ocean = Color(0xffe95420);
+const iris = Color(0xff772953);
 
 ThemeData gofrTheme({bool highContrast = false}) {
   final scheme = ColorScheme.fromSeed(

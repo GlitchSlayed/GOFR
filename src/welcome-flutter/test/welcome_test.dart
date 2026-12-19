@@ -5,11 +5,37 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:gofr_welcome/gofr/actions.dart';
+import 'package:gofr_welcome/gofr/boot.dart';
 import 'package:gofr_welcome/main.dart';
 import 'package:gofr_welcome/pages/welcome/welcome_page.dart';
 
+class _ReadOnlyBoot extends BootClient {
+  @override
+  Future<BootState> read() async => const BootState(Backend.manager);
+}
+
 class NoHost extends DesktopActions {
+  @override
+  BootClient get boot => _ReadOnlyBoot();
+
   int attempts = 0;
+  final apps = <String>[];
+  @override
+  Future<void> openFiles() async {
+    apps.add('Nautilus');
+  }
+
+  @override
+  Future<void> openTerminal() async {
+    apps.add('Ptyxis');
+  }
+
+  int installerOpens = 0;
+  @override
+  Future<void> openInstaller() async {
+    installerOpens++;
+  }
+
   @override
   Future<void> openSettings() async {
     attempts++;
@@ -25,6 +51,37 @@ class PreviewHost extends NoHost {
 }
 
 void main() {
+  testWidgets('native apps open on demand only', (t) async {
+    final host = NoHost();
+    await t.pumpWidget(GofrWelcome(actions: host, onFinish: () async {}));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Start tour'));
+    await t.pumpAndSettle();
+    expect(host.apps, isEmpty);
+    for (final action in ['Open Files', 'Open Terminal']) {
+      await t.ensureVisible(find.text(action));
+      await t.tap(find.text(action));
+      await t.pumpAndSettle();
+    }
+    expect(host.apps, ['Nautilus', 'Ptyxis']);
+  });
+
+  testWidgets('live tour offers the installer, never a firmware change', (t) async {
+    final host = NoHost();
+    await t.pumpWidget(GofrWelcome(actions: host, live: true, onFinish: () async {}));
+    await t.pumpAndSettle();
+    for (final text in ['Start tour', 'Continue', 'Continue']) {
+      await t.tap(find.text(text));
+      await t.pumpAndSettle();
+    }
+    expect(find.byType(BootPicker), findsNothing);
+    expect(host.installerOpens, 0);
+    await t.ensureVisible(find.text('Open Install GOFR'));
+    await t.tap(find.text('Open Install GOFR'));
+    await t.pumpAndSettle();
+    expect(host.installerOpens, 1);
+  });
+
   testWidgets('keyboard focus follows the tour and completion can be retried', (
     tester,
   ) async {

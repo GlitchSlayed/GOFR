@@ -19,3 +19,8 @@ rpmbuild/
 # Local caches
 .cache/
 .dnf-cache/
+
+# Local development
+src/installer/target/
+__pycache__/
+*.pyc

@@ -1,0 +1,46 @@
+name: GOFR Strata checks
+on:
+  push:
+    branches: [main, gofr/strata-welcome]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: make test
+  native:
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Fedora build tools (no privileged container)
+        run: |
+          dnf5 install -y git cargo rust gcc gcc-c++ pkgconf-pkg-config make python3 \
+            gtk4-devel libadwaita-devel gtk3-devel clang cmake ninja-build unzip \
+            xz zip tar glibc-langpack-en
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the Flutter version pinned by Welcome
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.3-stable.tar.xz
+          curl --fail --location --retry 3 "$url" -o /tmp/flutter.tar.xz
+          echo '2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce  /tmp/flutter.tar.xz' | sha256sum -c
+          tar -xf /tmp/flutter.tar.xz --no-same-owner -C /opt
+          echo /opt/flutter/bin >> "$GITHUB_PATH"
+      - name: Test the native apps and stage both layers
+        run: |
+          make test-strata-ui
+          make stage-strata
+      - name: Validate .desktop files
+        run: |
+          dnf5 install -y desktop-file-utils
+          find out/strata-layers -name '*.desktop' -exec desktop-file-validate {} +
+# No publication step. A build or a mocked test is not a desktop boot.

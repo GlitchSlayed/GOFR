@@ -1,0 +1,44 @@
+diff --git a/src/app_session.rs b/src/app_session.rs
+--- a/src/app_session.rs
++++ b/src/app_session.rs
+@@ -19,4 +19,13 @@
+ };
+ use tempfile::TempDir;
++
++// A GOFR session is a Strata desktop. Preserve compatibility for other hosts.
++pub(crate) fn desktop_names() -> &'static str {
++    if env::var_os("STRATA_GOFR_SESSION").as_deref() == Some(OsStr::new("1")) {
++        "Strata:X-Strata"
++    } else {
++        "Strata:GNOME"
++    }
++}
+
+ fn warm_portal(address: &str) -> Result<(), gio::glib::Error> {
+@@ -219,5 +228,5 @@
+             .env("FONTCONFIG_FILE", &font_config)
+             .env("XDG_DATA_DIRS", &dirs)
+-            .env("XDG_CURRENT_DESKTOP", "Strata:GNOME")
++            .env("XDG_CURRENT_DESKTOP", desktop_names())
+             .env("WAYLAND_DISPLAY", socket)
+             .env_remove("AT_SPI_BUS_ADDRESS")
+@@ -256,7 +265,8 @@
+             &env_path,
+             format!(
+-                "unset AT_SPI_BUS_ADDRESS\nexport WAYLAND_DISPLAY={}\nexport DBUS_SESSION_BUS_ADDRESS={}\nexport XDG_CURRENT_DESKTOP=Strata:GNOME\nexport FONTCONFIG_FILE={}\nexport XDG_DATA_DIRS={}\n",
++                "unset AT_SPI_BUS_ADDRESS\nexport WAYLAND_DISPLAY={}\nexport DBUS_SESSION_BUS_ADDRESS={}\nexport XDG_CURRENT_DESKTOP={}\nexport FONTCONFIG_FILE={}\nexport XDG_DATA_DIRS={}\n",
+                 gio::glib::shell_quote(socket).to_string_lossy(),
+                 gio::glib::shell_quote(&session.address).to_string_lossy(),
++                desktop_names(),
+                 gio::glib::shell_quote(&session.font_config).to_string_lossy(),
+                 gio::glib::shell_quote(&session.data_dirs).to_string_lossy()
+diff --git a/src/shell.rs b/src/shell.rs
+--- a/src/shell.rs
++++ b/src/shell.rs
+@@ -3322,5 +3322,5 @@
+         }
+         command.env("WAYLAND_DISPLAY", &self.socket_name)
+-            .env("XDG_CURRENT_DESKTOP", "Strata:GNOME")
++            .env("XDG_CURRENT_DESKTOP", crate::app_session::desktop_names())
+             .env_remove("DISPLAY");
+         Ok(command)

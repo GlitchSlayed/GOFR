@@ -2,19 +2,8 @@
 set -euo pipefail
 
 # ==============================================================================
-# GOFR Installable UEFI ISO Builder (Multi-Profile Netinstall)
-#
-# Composes an installable UEFI ISO-9660 image with:
-#  - El Torito UEFI boot catalog with embedded FAT EFI System Partition
-#  - systemd-boot multi-choice profile selection menu:
-#      1. GNOME Workstation (Default)
-#      2. Sway Wayland Desktop
-#      3. Minimal Developer
-#      4. Interactive Anaconda
-#  - Independent BLS Type #2 UKIs for each deployment target
-#  - Embedded Kickstart configurations for all profiles
-#  - Built GOFR RPM package payload repository
-# ==============================================================================
+# Legacy EFI-only fixture. Not an installer: /init exits after its banner.
+# Run make iso for Strata live media.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"

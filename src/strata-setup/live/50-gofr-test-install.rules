@@ -1,0 +1,8 @@
+// Live image only. The helper independently requires a single blank VM disk
+// with an explicit GOFR-TEST-* serial. There is no physical deployment mode.
+polkit.addRule(function(action, subject) {
+    if (action.id === "io.github.glitchslayed.gofr.deploy" &&
+        subject.user === "gofr-live" && subject.active && subject.local) {
+        return polkit.Result.YES;
+    }
+});

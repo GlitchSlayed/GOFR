@@ -1,0 +1,26 @@
+# GOFR 45, unsigned developer profile. No host sysroot.
+[uki]
+output_dir = "/efi/EFI/Linux"
+esp_path = "/efi"
+kernel_version = ""
+auto_detect_cmdline = true
+cmdline_file = "/etc/kernel/cmdline"
+cmdline_state_dir = "/var/lib/uki-build"
+cmdline_min_tokens = 3
+os_release = "/etc/os-release.gofr"
+
+[dracut]
+extra_args = ["--no-hostonly", "--add", "btrfs systemd", "--omit", "dmsquash-live"]
+
+[ukify]
+extra_args = []
+
+[bootloader]
+backend = "systemd-boot"
+trial_boot = true
+keep_backup = true
+boot_counting = true
+
+[signing]
+enabled = false
+tool = "sbsign"

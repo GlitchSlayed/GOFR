@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Mask the upstream same-name hook in this profile. Its plain "generate"
+# sets a permanent systemd-boot default or leaves the direct UKI unarmed.
+set -euo pipefail
+[[ ! -e /usr/lib/gofr/live-system ]] || exit 0
+version="${2:-}"
+[[ $version =~ ^[a-zA-Z0-9][a-zA-Z0-9._+~-]{0,126}$ ]] || exit 1
+case "${1:-}" in
+    add)
+        pending=/var/lib/uki-build/pending-failures
+        mkdir -p "$pending"
+        if /usr/libexec/gofr-boot-choice kernel-add "$version"; then
+            rm -f "$pending/$version.failed"
+            exit 0
+        fi
+        printf 'Not armed: review firmware, current kernel and pending trial before retrying.\n' \
+            > "$pending/$version.failed"
+        echo "GOFR: kernel $version was NOT armed. Resolve the trial before retrying." >&2
+        exit 1
+        ;;
+    remove)
+        # Do not delete a known-good ESP image, re-arm another UKI, or
+        # reconcile against a kernel whose RPM is still being removed.
+        echo "GOFR: retained EFI image for $version. Review free space before pruning." >&2
+        ;;
+esac

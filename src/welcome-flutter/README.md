@@ -2,8 +2,15 @@
 
 An independent fork of [Canonical’s Flutter first-run Welcome](UPSTREAM.md)
 for **Strata Shell on Wayland**. This is a desktop tour, not an installer.
-It runs as the signed-in user. It never changes the login session, storage,
-boot settings or software sources.
+It runs as the signed-in user. Startup is optional; the tour does not
+write firmware or configuration itself. The installed system uses a separate
+PolicyKit helper for an explicitly reviewed, one-boot RustyUKI trial and a
+second explicit confirmation after reboot. Use `gofr-welcome --boot` to
+reopen it. A pending trial opens before the normal completion-marker check.
+On the temporary live image the installer opens first; Welcome can be opened
+from that window or from Activities. Its live tour replaces the boot picker
+with a link back to the installer. See
+[Strata setup](../../docs/STRATA-SETUP.md) for prerequisites and recovery.
 
 - Press **Super** to find apps in Activities. The tour also covers shortcuts,
   startup, backups and where to find Welcome again.
@@ -41,9 +48,11 @@ printf 'Widget renders: %s\n' "$captures"
 `python3 tool/stage.py build/linux/x64/release/bundle build/staged-welcome`
 copies the bundle, desktop files, icon and license material into a **new**
 directory. Nothing is installed. The staged first-login entry targets
-`XDG_CURRENT_DESKTOP=X-Strata` and runs `gofr-welcome --once`. The Strata
-session packager must expose that desktop name and run XDG autostart.
-No GNOME session or second compositor is required.
+`XDG_CURRENT_DESKTOP=X-Strata` and runs `gofr-welcome --once`. In this GOFR build, the session
+stager removes that XDG entry and calls the same command explicitly from
+Strata's ready callback. The alpha reads only user-managed autostart files.
+The supplied compositor needs an input host: GOFR uses Weston DRM kiosk
+under fullscreen Strata, not GNOME Shell or an X server.
 
 **Finish** in first-login mode creates an empty marker under
 `$XDG_STATE_HOME/gofr/welcome-45.complete` (default

@@ -6,7 +6,11 @@ Exec=/usr/bin/gofr-welcome
 Icon=io.github.glitchslayed.GofrWelcome
 Terminal=false
 Categories=System;
-Actions=Highlights;
+Actions=Highlights;Startup;
+
+[Desktop Action Startup]
+Name=Choose how GOFR starts
+Exec=/usr/bin/gofr-welcome --boot
 
 [Desktop Action Highlights]
 Name=What’s new

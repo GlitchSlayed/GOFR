@@ -1,0 +1,10 @@
+[terminal]
+vt = 1
+
+[default_session]
+command = "/usr/bin/agreety --cmd /usr/libexec/gofr-strata-session"
+user = "greetd"
+
+[initial_session]
+command = "/usr/libexec/gofr-strata-session"
+user = "gofr-live"

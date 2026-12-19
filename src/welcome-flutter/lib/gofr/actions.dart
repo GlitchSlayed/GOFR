@@ -1,8 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'dart:io';
+import 'package:gofr_welcome/gofr/boot.dart';
 
 /// This app never sets a login session, edits UEFI settings or starts a package transaction.
 class DesktopActions {
+  BootClient get boot => const BootClient();
+
+  Future<void> openFiles() => _desktop('org.gnome.Nautilus');
+  Future<void> openTerminal() => _desktop('org.gnome.Ptyxis');
+
+  Future<void> _desktop(String id) async {
+    final result = await Process.run('/usr/bin/gio', [
+      'launch', '/usr/share/applications/$id.desktop',
+    ]);
+    if (result.exitCode != 0) throw StateError('Could not open $id');
+  }
+
+  Future<void> openInstaller() async {
+    await Process.start(
+      '/usr/bin/gofr-installer',
+      const [],
+      mode: ProcessStartMode.detached,
+    );
+  }
+
   // Open the installed settings app, not another compositor or a shell command.
   Future<void> openSettings() async {
     await Process.start(

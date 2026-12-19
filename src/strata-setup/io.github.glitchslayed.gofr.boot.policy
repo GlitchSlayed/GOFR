@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>GOFR</vendor>
+  <action id="io.github.glitchslayed.gofr.boot">
+    <description>Review a GOFR boot route</description>
+    <message>Administrator authorization is required to schedule or finish a GOFR startup trial.</message>
+    <defaults>
+      <allow_any>no</allow_any><allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/gofr-boot-choice</annotate>
+  </action>
+</policyconfig>

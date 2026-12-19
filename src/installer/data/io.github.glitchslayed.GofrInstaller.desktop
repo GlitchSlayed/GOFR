@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install GOFR
+Comment=Install a writable GOFR workstation from this live session
+Exec=/usr/bin/gofr-installer
+TryExec=/usr/bin/gofr-installer
+Icon=io.github.glitchslayed.GofrInstaller
+Terminal=false
+Categories=System;
+StartupNotify=true

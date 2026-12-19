@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'package:material_ui/material_ui.dart';
 import 'package:gofr_welcome/gofr/actions.dart';
+import 'package:gofr_welcome/gofr/boot.dart';
 import 'package:gofr_welcome/gofr/identity.dart';
 import 'package:gofr_welcome/pages/welcome/widgets/welcome_background.dart';
 
@@ -17,8 +18,8 @@ const _stops = [
   ),
   (
     icon: Icons.power_settings_new,
-    title: 'Know what starts your system',
-    body: 'The GOFR layout uses systemd-boot and unified kernel images. RustyUKI manages each kernel and its early startup files as one EFI image. This tour never changes your boot settings.',
+    title: 'Choose how GOFR starts',
+    body: 'RustyUKI manages both routes. You can skip this step. Changing your default takes a trial restart and a separate confirmation.',
   ),
   (
     icon: Icons.restore,
@@ -33,9 +34,10 @@ const _stops = [
 ];
 
 class Tour extends StatefulWidget {
-  const Tour({required this.onFinish, required this.actions, super.key});
+  const Tour({required this.onFinish, required this.actions, this.live = false, super.key});
   final Future<void> Function() onFinish;
   final DesktopActions actions;
+  final bool live;
 
   @override
   State<Tour> createState() => _TourState();
@@ -98,7 +100,15 @@ class _TourState extends State<Tour> {
 
   @override
   Widget build(BuildContext context) {
-    final stop = _stops[index];
+    final stop = widget.live && index == 2
+        ? (
+            icon: Icons.install_desktop,
+            title: 'Try now, install when ready',
+            body: 'This desktop is temporary. Your changes disappear at reboot. '
+                'Open Install GOFR to review the virtual drive. Choose how GOFR '
+                'starts from Welcome after you install and sign in.',
+          )
+        : _stops[index];
     final last = index == _stops.length - 1;
     final theme = Theme.of(context);
     return WelcomeBackground(
@@ -167,6 +177,30 @@ class _TourState extends State<Tour> {
                     if (index == 0) ...[
                       const SizedBox(height: 30),
                       const _KeyHint(),
+                      const SizedBox(height: 20),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: busy ? null : () => perform(
+                              widget.actions.openFiles,
+                              'Files could not open. Check that Nautilus is installed.',
+                            ),
+                            icon: const Icon(Icons.folder_outlined),
+                            label: const Text('Open Files'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: busy ? null : () => perform(
+                              widget.actions.openTerminal,
+                              'Terminal could not open. Check that Ptyxis is installed.',
+                            ),
+                            icon: const Icon(Icons.terminal),
+                            label: const Text('Open Terminal'),
+                          ),
+                        ],
+                      ),
                     ],
                     if (index == 1) ...[
                       const SizedBox(height: 24),
@@ -180,6 +214,22 @@ class _TourState extends State<Tour> {
                         icon: const Icon(Icons.tune),
                         label: const Text('Open Strata Settings'),
                       ),
+                    ],
+                    if (index == 2) ...[
+                      const SizedBox(height: 24),
+                      if (widget.live)
+                        OutlinedButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () => perform(
+                                  widget.actions.openInstaller,
+                                  'Could not open Install GOFR. Try again from Activities.',
+                                ),
+                          icon: const Icon(Icons.install_desktop),
+                          label: const Text('Open Install GOFR'),
+                        )
+                      else
+                        BootPicker(widget.actions.boot),
                     ],
                     if (error != null)
                       Semantics(

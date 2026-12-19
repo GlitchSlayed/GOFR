@@ -1,0 +1,7 @@
+[Default Applications]
+inode/directory=org.gnome.Nautilus.desktop;
+text/plain=org.gnome.TextEditor.desktop;
+application/pdf=org.gnome.Papers.desktop;
+image/jpeg=org.gnome.Loupe.desktop;
+image/png=org.gnome.Loupe.desktop;
+image/webp=org.gnome.Loupe.desktop;
