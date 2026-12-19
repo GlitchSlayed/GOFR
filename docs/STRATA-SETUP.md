@@ -1,5 +1,7 @@
 # Building and testing GOFR Strata
 
+See the [GOFR roadmap](ROADMAP.md) for the open release gates and upstream issues.
+
 The goal is a temporary test desktop, then an ordinary DNF-managed installation.
 This profile deliberately targets an unsigned, isolated x86-64 UEFI QEMU guest.
 It is not a USB installer, a Secure Boot solution, or a safe way to repurpose a

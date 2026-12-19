@@ -14,6 +14,7 @@ Nautilus, Text Editor, Calculator, Loupe, Papers and Ptyxis are intentional.
 GTK dependencies can still include X client libraries.
 
 - [Build, try and recover](docs/STRATA-SETUP.md)
+- [Roadmap, release gates and upstream issues](docs/ROADMAP.md)
 - [Source audit, exact inputs, test matrix and release blockers](docs/STRATA-REPORT.md)
 - [Welcome and first-login behavior](src/welcome-flutter/README.md)
 
