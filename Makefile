@@ -2,13 +2,14 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 .PHONY: help plan test test-strata-ui apps stage prepare compose iso \
-        test-iso test-installed verify-prepared doctor
+        test-iso test-installed verify-prepared doctor doctor-guest
 .NOTPARALLEL:
 
 help:
 	@echo 'GOFR 45 · Strata · writable Fedora · disposable x86_64 UEFI guest'
 	@echo '  plan              Inspect the exact profile (no changes)'
-	@echo '  doctor            Report missing prerequisites; no downloads'
+	@echo '  doctor            Check builder tools, Shell digest and RustyUKI commit'
+	@echo '  doctor-guest      Check only the machine that runs QEMU'
 	@echo '  test              Offline policy, integration and staging checks'
 	@echo '  test-strata-ui    Compile native tests and run Flutter widgets'
 	@echo '  prepare           Build reviewed local inputs in a fresh VM as a normal user'
@@ -22,12 +23,16 @@ plan:
 doctor:
 	@python3 -IB scripts/build/doctor.py
 
+doctor-guest:
+	@./scripts/test/strata-vm.sh --doctor
+
 test:
 	@python3 -IB scripts/build/contract.py check
 	@python3 -B -m unittest discover -s tests/strata -v
 	@python3 -B -m unittest discover -s src/welcome-flutter/tool -v
-	@for f in scripts/build/*.sh scripts/test/*.sh src/strata-setup/*.sh src/strata-setup/90-rustyuki.install; do bash -n "$$f" || exit 1; done
+	@for f in scripts/build/*.sh scripts/test/*.sh packaging/strata-rustyuki/*.sh src/strata-setup/*.sh src/strata-setup/90-rustyuki.install; do bash -n "$$f" || exit 1; done
 	@./scripts/test/strata-vm.sh --plan
+	@./scripts/test/strata-vm.sh --plan-installed
 
 test-strata-ui:
 	cargo test --manifest-path src/installer/Cargo.toml

@@ -94,6 +94,9 @@ def gate(p):
             and conf["bootloader"]["trial_boot"] is True and conf["bootloader"]["keep_backup"] is True
             and conf["uki"]["esp_path"] == p["boot"]["esp"]
             and conf["signing"]["enabled"] is False, "RustyUKI disagrees with the profile")
+    spec = (ROOT / "packaging/strata-rustyuki/rustyuki.spec").read_text()
+    require(("GOFR development build of " + p["inputs"]["rustyuki_commit"] + ".") in spec.splitlines(),
+            "RPM and RustyUKI source pins disagree")
     def partition(file):
         lines = (setup / "live/repart.d" / file).read_text().splitlines()
         require(lines[0] == "[Partition]", "Missing repart section")

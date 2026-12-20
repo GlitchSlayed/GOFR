@@ -9,7 +9,7 @@ profiles/strata.json ── contract.py ── reviewed Fedora package arguments
            ├── Flutter SDK pin ───── Welcome ────────┤ stage-strata.py
            │                                        ├─ installed layer → GOFR RPM
            │                                        └─ live-only layer
-           ├── RustyUKI commit → vendor + digest correction → local RPM + SRPM
+           ├── RustyUKI commit → vendor + upstream contract tests → local RPM + SRPM
            └── supplied Strata Shell RPM digest
                               │
                  verified preparation receipt
@@ -31,7 +31,7 @@ before the first package transaction. The Rust app compiles region choices from
 the same file the installed live backend reads.
 
 **Prepare, as the build user.** Compile and test the two apps, stage disjoint
-layers and package the installed layer. Build the corrected RustyUKI package
+layers and package the installed layer. Build the upstream RustyUKI package
 from the exact commit, not the caller's current branch or a remote nightly.
 [prepare.py](../scripts/build/prepare.py) records source, package and layer
 hashes and modes. It detects stale outputs; the record is neither a signature
@@ -108,6 +108,13 @@ confirm a trial, edit firmware or gate the login service. The unprivileged
 status command compares the boot ID, running kernel, observed route, pending
 identity and service health. Missing evidence is shown as **unverified**, never
 inferred from the configured backend.
+
+There are three operations: offline `install` against a staging sysroot,
+`activate --trial` for a different route to the running image, and one
+`kernel-update` for a new kernel. The last operation builds and arms its
+own trial. Do not stack a second activation or refresh the manager for it.
+The GOFR hook adds serialization, trial state and explicit promotion in
+Welcome. Kernel removal does not discard recovery images.
 
 A privileged change requires a matching dialog revision, transaction lock,
 configuration and live firmware validation. A one-time trial retains the old

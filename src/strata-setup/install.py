@@ -214,6 +214,18 @@ def consume_review(req, plan):
     REVIEW.unlink()
 
 
+def require_rustyuki():
+    # Fail before review, partitioning or deployment if an older RPM slipped
+    # into the live image. Nothing here builds an image or reads firmware.
+    try:
+        check("--sysroot" in run("rustyuki", "--help")
+              and "--kernel-version" in run("rustyuki", "install", "--help")
+              and "--kernel-version" in run("rustyuki", "kernel-update", "--help")
+              and "--trial" in run("rustyuki", "activate", "--help"), "uki-cli")
+    except (OSError, subprocess.SubprocessError) as err:
+        raise Stop("uki-cli") from err
+
+
 def preflight():
     check(os.geteuid() == 0 and os.environ.get("PKEXEC_UID") == str(pwd.getpwnam("gofr-live").pw_uid),
           "live-only")
@@ -228,6 +240,7 @@ def preflight():
                  "udevadm", "bootctl", "rustyuki", "efibootmgr", "unsquashfs", "chroot",
                  "setfiles", "sync", "objcopy", "dracut", "ukify", "mkfs.vfat", "mkfs.btrfs"):
         check(shutil.which(tool, path=ENV["PATH"]), "tools")
+    require_rustyuki()
     profile = json.loads(PROFILE.read_bytes())
     profile["boot_order"] = initial_firmware()
     check(profile.get("schema") == 2 and type(profile["unpacked_bytes"]) is int

@@ -1,18 +1,17 @@
 Name:           rustyuki
 Version:        0.2.0
-Release:        2.gofr1%{?dist}
-Summary:        RustyUKI for GOFR with interoperable SHA-256 manifests
+Release:        3.gofr1%{?dist}
+Summary:        RustyUKI for GOFR with guarded kernel trials
 License:        MIT
 URL:            https://github.com/GlitchSlayed/RustyUKI
 Source0:        rustyuki-0.2.0.tar.gz
-Source1:        digest.rs
-Source2:        apply-digest.py
-Source3:        config.toml
+Source1:        config.toml
+Source2:        verify-rustyuki.sh
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  gcc
 BuildRequires:  systemd-rpm-macros
-BuildRequires:  python3
+BuildRequires:  bash
 BuildRequires:  /usr/bin/sha256sum
 Requires:       /usr/bin/sha256sum
 Requires:       systemd-boot
@@ -21,29 +20,26 @@ Requires:       util-linux
 Requires:       dracut
 Requires:       efibootmgr
 Provides:       gofr-rustyuki-sha256 = 1
+Provides:       gofr-rustyuki-kernel-update = 1
 ExclusiveArch:  x86_64
 
 %description
-GOFR development build of f63f10fc6a563fa927b000f54ae667c5d34486da.
-The manifest digest is computed by coreutils, not Rust's DefaultHasher.
+GOFR development build of 2850a3007e6a8cb328d459a3eec74052b55675bd.
+Upstream computes SHA-256 and supplies the guarded kernel-update operation.
 No scriptlet triggers a boot change or enables automatic confirmation.
 
 %prep
 %setup -q
-python3 %{SOURCE2} src/build/inspect.rs %{SOURCE1}
 
 %build
 cargo build --frozen --release
 
 %check
-cargo test --frozen --release --lib gofr_digest_tests
-target/release/rustyuki activate --help | grep -F -- '--trial'
-target/release/rustyuki generate --help | grep -F -- '--boot-once'
-target/release/rustyuki --backend systemd-boot install --help | grep -F -- '--kernel-version'
+bash %{SOURCE2}
 
 %install
 install -Dm0755 target/release/rustyuki %{buildroot}%{_bindir}/rustyuki
-install -Dm0644 %{SOURCE3} %{buildroot}%{_sysconfdir}/rustyuki/config.toml
+install -Dm0644 %{SOURCE1} %{buildroot}%{_sysconfdir}/rustyuki/config.toml
 install -Dm0755 packaging/90-rustyuki.install %{buildroot}%{_prefix}/lib/kernel/install.d/90-rustyuki.install
 install -Dm0644 packaging/rustyuki-boot-confirm.service %{buildroot}%{_unitdir}/rustyuki-boot-confirm.service
 
@@ -55,5 +51,8 @@ install -Dm0644 packaging/rustyuki-boot-confirm.service %{buildroot}%{_unitdir}/
 %{_unitdir}/rustyuki-boot-confirm.service
 
 %changelog
+* Sun Dec 20 2026 GOFR contributors <noreply@localhost> - 0.2.0-3.gofr1
+- Use upstream manifest SHA-256 and the non-overwriting kernel-update command.
+
 * Sat Dec 19 2026 GOFR contributors <noreply@localhost> - 0.2.0-2.gofr1
 - Verify actual artifact SHA-256 before accepting new images.

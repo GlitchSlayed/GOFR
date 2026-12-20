@@ -44,7 +44,8 @@ def check(condition, reason):
 
 
 def call(*argv):
-    return subprocess.run(argv, check=True, env=ENV, cwd="/", timeout=1800 if "generate" in argv else 75,
+    build = "kernel-update" in argv and "--kernel-version" in argv
+    return subprocess.run(argv, check=True, env=ENV, cwd="/", timeout=1800 if build else 75,
                           stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout.strip()
 
 
@@ -212,7 +213,7 @@ def inspect(version=None):
     check((EFI / "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").read_bytes()[4:] == b"\0",
           "secure-boot")
     check("--trial" in call(RUSTY, "activate", "--help")
-          and "--boot-once" in call(RUSTY, "generate", "--help"), "unsupported-cli")
+          and "--kernel-version" in call(RUSTY, "kernel-update", "--help"), "unsupported-cli")
     return data, {"kernel": kernel, "sha": sha, "guid": guid,
                   "cfg": hashlib.sha256(data).hexdigest()}
 
@@ -241,7 +242,10 @@ def trial(target, new_kernel=None):
         check(target == old and new_kernel != running["kernel"] and
               re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9~+._-]{0,126}", new_kernel), "kernel")
         image = ESP / f"EFI/Linux/linux-{new_kernel}.efi"
-        check(not image.exists() and not Path(str(image) + ".manifest.json").exists(), "existing")
+        # Upstream independently uses no-replace writes. Refuse an existing
+        # backup or dangling link before even creating a Welcome journal.
+        for artifact in (image, image.with_suffix(".prev.efi"), Path(str(image) + ".manifest.json")):
+            check(not os.path.lexists(artifact), "existing")
         trusted(Path("/usr/lib/modules") / new_kernel / "vmlinuz")
     else:
         check(target != old, "unchanged")
@@ -268,7 +272,9 @@ def trial(target, new_kernel=None):
               "loader_default": loader_default}
     journal(record)
     if update:
-        call(RUSTY, "--backend", target, "generate", "--kernel-version", version, "--boot-once")
+        # kernel-update does a second known-good check after dracut and never
+        # changes the permanent default. It arms exactly once; no activate here.
+        call(RUSTY, "--backend", target, "kernel-update", "--kernel-version", version)
         checked, identity = inspect(version)
         check(checked == data and identity["guid"] == running["guid"], "changed")
         record["identity"] = identity
@@ -285,6 +291,11 @@ def trial(target, new_kernel=None):
         # A loader selection alone does not route direct firmware boots to the manager.
         if not update:
             call(EFIBOOT, "--bootnext", ids[SD])
+    if update:
+        # The guarded update sets neither the loader timeout nor an extra
+        # loader selector for a direct boot. Those belong to somebody else.
+        check(efi_value("LoaderConfigTimeoutOneShot") is None and
+              (target == SD or efi_value("LoaderEntryOneShot") is None), "foreign-oneshot")
     final = firmware()
     expected_next = None if update and target == SD else ids[target]
     check(final["once"] == expected_next and final["order"] == fw["order"], "trial-failed")
@@ -367,7 +378,8 @@ def abandon():
               "foreign-oneshot")
     check(one is None or (target == SD and one == "linux-" + ident["kernel"] + ".efi"),
           "foreign-oneshot")
-    check(timeout is None or (one and timeout == "3"), "foreign-oneshot")
+    check(timeout is None or (not record["update"] and one and timeout == "3"),
+          "foreign-oneshot")
     check(firmware() == fw and efi_value("LoaderEntryOneShot") == one
           and efi_value("LoaderConfigTimeoutOneShot") == timeout, "changed")
     if fw["once"]:
@@ -461,6 +473,8 @@ def status():
             out["reason"] = "unobserved"
         elif active != current:
             out["reason"] = "wrong-boot"
+        elif not seen.get("clean"):
+            out["reason"] = "foreign-oneshot"
         elif not healthy():
             out["reason"] = "unhealthy"
         else:

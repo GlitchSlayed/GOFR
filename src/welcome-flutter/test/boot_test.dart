@@ -26,6 +26,10 @@ class FakeClient extends BootClient {
 }
 
 void main() {
+  test('a mismatched RustyUKI build suggests keeping the boot route', () {
+    expect(const BootFailure('unsupported-cli').message, contains('Keep your current boot route'));
+  });
+
   testWidgets('select and cancel never request elevation; trial precedes keep', (t) async {
     final client = FakeClient();
     await t.pumpWidget(MaterialApp(home: Scaffold(body: BootPicker(client))));

@@ -1,6 +1,6 @@
 Name:           gofr-strata-system
 Version:        45.2.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        GOFR's installed Strata session, Welcome and boot policy
 License:        MIT AND GPL-3.0-only
 URL:            https://github.com/GlitchSlayed/GOFR
@@ -9,6 +9,7 @@ ExclusiveArch:  x86_64
 Requires:       fedora-release
 Requires:       python3 >= 3.12
 Requires:       gofr-rustyuki-sha256 = 1
+Requires:       gofr-rustyuki-kernel-update = 1
 Requires:       strata-shell
 Requires:       greetd
 Requires:       weston
@@ -52,5 +53,8 @@ test ! -e %{buildroot}/usr/libexec/gofr-deploy
 %files -f files.list
 
 %changelog
+* Sun Dec 20 2026 GOFR contributors <noreply@localhost> - 45.2.0-2
+- Require guarded kernel trials and include the post-boot checks.
+
 * Sat Dec 19 2026 GOFR contributors <noreply@localhost> - 45.2.0-1
 - One DNF-owned Strata profile, independent of the disposable live overlay.

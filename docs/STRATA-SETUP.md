@@ -12,11 +12,19 @@ The expected source archive is GOFR main at
 that revision. The patch includes the removal of obsolete build paths and
 embedded EFI binaries. Do not apply the old Welcome-branch patch first.
 
+**Choose one file.** The commands below use the cumulative main patch. If
+you have already applied `GOFR-main-Strata-refactor.patch` exactly, use
+`GOFR-Strata-refactor-to-RustyUKI.patch` instead in both the apply and
+reverse commands. The expected previous index tree (`git write-tree`) is
+`1c5603e64539fa6548bbc9a73d4ea2ce4905f338`. Do not apply the incremental
+patch on top of the new cumulative one. Keep patch files outside the worktree
+or supply their full paths.
+
 ```sh
 git status --short
 git rev-parse HEAD
-git apply --check --index GOFR-main-Strata-refactor.patch
-git apply --index GOFR-main-Strata-refactor.patch
+git apply --check --index GOFR-main-RustyUKI.patch
+git apply --index GOFR-main-RustyUKI.patch
 git diff --cached --check
 git diff --cached --stat
 make plan
@@ -25,7 +33,7 @@ make test
 
 No local commits are required to test it. To back out the patch while its
 staged changes remain unmodified, first run
-`git apply --reverse --check --index GOFR-main-Strata-refactor.patch`,
+`git apply --reverse --check --index GOFR-main-RustyUKI.patch`,
 then use the same command without `--check`. If the check fails, do not
 force it or discard your own changes.
 
@@ -47,7 +55,7 @@ sudo dnf5 install git make gcc gcc-c++ python3 rust cargo rpm-build systemd-rpm-
 Use the Linux Flutter SDK **3.50.3** on PATH. The CI workflow checks the
 SDK archive digest. Supply the reviewed [Strata Shell](https://github.com/GlitchSlayed/Strata-Shell)
 RPM and a local [RustyUKI](https://github.com/GlitchSlayed/RustyUKI) Git
-checkout containing `f63f10fc6a563fa927b000f54ae667c5d34486da`.
+checkout containing `2850a3007e6a8cb328d459a3eec74052b55675bd`.
 The RPM is checked against `profiles/strata.json`. Do not set an arbitrary
 hash in the environment. Review any input change as a source change.
 
@@ -66,8 +74,15 @@ make verify-prepared
 (cd out/strata-system && sha256sum -c SHA256SUMS)
 ```
 
-`doctor` also lists the optional test system's QEMU and OVMF tools; they need
-not live on the builder. `prepare` runs the offline suite, native and widget
+`make doctor` checks builder tools, the exact RPM digest and a local Git
+commit, without fetching or requiring QEMU. It is not a dependency solver.
+`make doctor-guest` instead checks only the machine used to run the test VM.
+The first preparation needs upstream Cargo sources and Flutter dependencies.
+RustyUKI is archived from the pinned commit, vendored with its lockfile and
+built frozen. RPM checks and CI require the upstream digest and guarded trial
+tests by name, plus the exact CLI options and update hook.
+
+`prepare` runs the offline suite, native and widget
 tests, stages both app layers, produces local developer RPMs and records source
 and output fingerprints. The installer has no reviewed Cargo.lock yet. The
 first Cargo test resolves it; the release build uses `--locked` and the receipt
@@ -132,22 +147,29 @@ guest and a fresh, writable copy of the firmware variable store. It does not
 pass through physical devices or host folders. Network is off by default.
 
 ```sh
-./scripts/test/strata-vm.sh --plan     # no VM, no file creation
+make doctor-guest
+./scripts/test/strata-vm.sh --plan            # live boot plan, no files
+./scripts/test/strata-vm.sh --plan-installed  # same storage, no ISO
 make test-iso                           # new VM, never reuse another qcow2
 # After installation and guest shutdown:
 make test-installed                     # same private VARS + disk, no ISO
 ```
 
 Each `make test-installed` invocation starts that same guest. A reboot exits
-QEMU intentionally; run it again to retain the exact firmware state. Keep
-`out/strata-vm/serial.log` from each run before the next start. Use a new
-directory for a clean test; do not substitute an existing disk or backing file.
+QEMU intentionally; run it again to retain the exact firmware state. Each start
+prints a new private `out/strata-vm/serial-XXXXXX.log` path. Keep the disk,
+VARS, logs and `firmware.sha256` together. A changed firmware CODE hash or
+unexpected VARS size stops reuse. Restore the matching firmware package or
+start a fresh test rather than resetting the old variables. The launcher
+checks for accidental drift, not hostile guest files. Never import an arbitrary
+disk, firmware directory or backing chain.
 
 - **Live:** verify a working pointer and keyboard, installer already open,
   Welcome opens from its link, Try Strata closes only the installer, Activities
   reopens it, and Files + Terminal work. Open a terminal and run
   `gofr-check-session`. It checks actual processes, display, readiness receipt,
-  active root type and SELinux, not just a boot banner. A positive spawn
+  active root type, DNF5, the guarded RustyUKI command and SELinux. On the
+  installed system it also checks a route was observed for this kernel. A positive spawn
   receipt is not proof of a painted or interactive window. Confirm that
   dismissing setup leaves the test disk unchanged and temporary files vanish
   after a fresh live boot.
@@ -177,7 +199,9 @@ directory for a clean test; do not substitute an existing disk or backing file.
   an unrelated firmware entry. Keep the previous entry available.
 - **Updates:** test a signed newer kernel from trusted VM media, both routes,
   old-kernel fallback and ESP space. For a new version the GOFR hook requests
-  a trial, not an immediate permanent selection. Same-version rebuilds and
+  one `kernel-update` trial, not an immediate permanent selection. Confirm
+  unchanged persistent defaults, no new manager timeout, and exactly one of
+  `BootNext` (direct) or `LoaderEntryOneShot` (manager). Same-version rebuilds and
   concurrent trials are deliberately blocked. The removal hook retains
   EFI images; it does not guarantee the original kernel modules survive RPM
   removal. Preserve the old kernel RPM until the new one is proven.

@@ -92,7 +92,7 @@ class TestSyntax(TestCase):
                  "kernel_version": K, "uki_sha256": b.digest(img)}
             Path(str(img) + ".manifest.json").write_text(json.dumps(m))
             with mock.patch.multiple(b, CONFIG=p / "config", ESP=p, EFI=p, trusted=mock.Mock(),
-                                     call=mock.Mock(side_effect=["vfat", GUID, "--trial", "--boot-once",
+                                     call=mock.Mock(side_effect=["vfat", GUID, "--trial", "--kernel-version",
                                                                   "vfat", GUID])), \
                     mock.patch.object(Path, "is_mount", return_value=True):
                 self.assertEqual(b.inspect(K)[1]["sha"], b.digest(img))
@@ -123,6 +123,7 @@ class TestTransaction(TestCase):
         self.kernel = K
         self.health = "running"
         self.calls = []
+        self.original_call = b.call
         self.fw = {"current": "0001", "order": ["0001", "0002", "0003"], "once": None,
                    "entries": {"0001": manager(), "0002": "Windows", "0003": "Other"}}
         self.vars = {"LoaderEntrySelected": "linux-" + K + ".efi"}
@@ -146,16 +147,18 @@ class TestTransaction(TestCase):
         self.calls.append(args)
         if args[0] == b.RUSTY:
             target, action = args[2:4]
-            if action in ("generate", "activate"):
-                self.assertEqual(args[-1], "--trial" if action == "activate" else "--boot-once")
+            if action in ("kernel-update", "activate"):
                 version = args[5]
+                self.assertEqual(args[4:], ("--kernel-version", version, "--trial")
+                                 if action == "activate" else ("--kernel-version", version))
                 if target == b.DIRECT:
                     key = "0004" if version == K else "0005"
                     self.fw["entries"][key] = direct(version)
                     self.fw["once"] = key
                 else:
                     self.vars["LoaderEntryOneShot"] = "linux-" + version + ".efi"
-                    self.vars["LoaderConfigTimeoutOneShot"] = "3"
+                    if action == "activate":
+                        self.vars["LoaderConfigTimeoutOneShot"] = "3"
             else:
                 self.assertEqual(action, "confirm")
                 if target == b.DIRECT:
@@ -412,3 +415,65 @@ class TestTransaction(TestCase):
         with self.assertRaisesRegex(b.Refused, "check-recovery"):
             b.abandon()
         self.assertTrue(b.PENDING.exists())
+
+    def test_update_is_one_guarded_invocation_and_never_changes_the_manager_timeout(self):
+        b.trial(b.SD, NEW)
+        self.assertEqual(self.calls, [(b.RUSTY, "--backend", b.SD, "kernel-update", "--kernel-version", NEW)])
+        self.assertNotIn("LoaderConfigTimeoutOneShot", self.vars)
+        self.vars["LoaderConfigTimeoutOneShot"] = "3"  # scheduled elsewhere after arming
+        with self.assertRaisesRegex(b.Refused, "foreign-oneshot"):
+            b.abandon()
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.vars["LoaderConfigTimeoutOneShot"], "3")
+        self.assertTrue(b.PENDING.exists())
+
+    def test_direct_kernel_update_never_arms_loader_too(self):
+        self.choose_direct()
+        self.calls.clear()
+        b.trial(b.DIRECT, NEW)
+        self.assertEqual(self.calls, [(b.RUSTY, "--backend", b.DIRECT,
+                                      "kernel-update", "--kernel-version", NEW)])
+        self.assertIsNone(self.vars.get("LoaderEntryOneShot"))
+        self.assertEqual(self.fw["once"], "0005")
+
+    def test_update_refuses_backups_and_occupied_or_linked_paths_before_journaling(self):
+        base = b.ESP / "EFI/Linux"
+        base.mkdir(parents=True)
+        for suffix in (".prev.efi", ".efi", ".efi.manifest.json"):
+            path = base / ("linux-" + NEW + suffix)
+            for linked in (False, True):
+                if linked:
+                    path.symlink_to("absent")
+                else:
+                    path.write_text("untouched")
+                with self.subTest(suffix=suffix, link=linked), self.assertRaisesRegex(b.Refused, "existing"):
+                    b.trial(b.SD, NEW)
+                self.assertFalse(b.PENDING.exists())
+                self.assertFalse(self.calls)
+                path.unlink()
+
+    def test_unarmed_failed_update_cannot_be_promoted_or_retried_blindly(self):
+        with mock.patch.object(b, "call", side_effect=OSError("upstream refused after staging")):
+            with self.assertRaisesRegex(OSError, "refused"):
+                b.trial(b.SD, NEW)
+        self.assertEqual(b.status()["reason"], "interrupted")
+        self.assertFalse(b.status()["ready"])
+        self.assertEqual(self.fw["order"], ["0001", "0002", "0003"])
+        with self.assertRaisesRegex(b.Refused, "pending"):
+            b.trial(b.SD, NEW)
+        self.assertFalse(self.calls)
+
+    def test_observed_foreign_oneshot_disables_welcome_trial(self):
+        self.fw["once"] = "0002"
+        b.observe()
+        self.assertFalse(b.status()["can_trial"])
+        self.assertEqual(b.status()["reason"], "foreign-oneshot")
+        self.assertEqual(self.fw["once"], "0002")
+        self.assertFalse(self.calls)
+
+    def test_only_kernel_update_receives_dracut_time_budget(self):
+        with mock.patch.object(b, "call", new=self.original_call), mock.patch.object(b.subprocess, "run") as run:
+            b.call(b.RUSTY, "--backend", b.SD, "kernel-update", "--kernel-version", NEW)
+            self.assertEqual(run.call_args.kwargs["timeout"], 1800)
+            b.call(b.RUSTY, "activate", "--help")
+            self.assertEqual(run.call_args.kwargs["timeout"], 75)

@@ -106,6 +106,7 @@ fn reason(s: &str) -> &'static str {
         "new-review" => "The review expired or changed. Check the drive and review your choices again.",
         "auth" => "Permission was not granted. Check the live session and its authorization agent.",
         "partitions" => "The new partition layout did not match the reviewed sizes and filesystem types.",
+        "uki-cli" => "This live image needs RustyUKI with guarded kernel updates. Use rebuilt media.",
         "boot-manager" | "uki" => "The boot files did not pass verification. Do not boot from this disk.",
         "locale" => "Select a language, keyboard and time zone offered by this build.",
         "tools" => "This build is missing an installation tool.",

@@ -4,6 +4,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -16,16 +17,42 @@ def output(*args):
         return None
 
 
+def session_receipt(env, live):
+    directory = Path(env.get("XDG_RUNTIME_DIR", ""))
+    outer = env.get("GOFR_KIOSK_SOCKET", "")
+    inner = env.get("WAYLAND_DISPLAY", "")
+    if (not directory.is_absolute() or not re.fullmatch(r"gofr-host-[0-9]+", outer)
+            or not re.fullmatch(r"[a-zA-Z0-9_-]+", inner) or inner == outer):
+        return {}
+    receipt = directory / ("gofr-ready-" + outer)
+    try:
+        if receipt.is_symlink() or not receipt.is_file() or receipt.stat().st_size > 4096:
+            return {}
+        seen = json.loads(receipt.read_bytes())
+    except (OSError, ValueError):
+        return {}
+    if (not isinstance(seen, dict) or seen.get("backend") != "weston-drm-kiosk"
+            or seen.get("outer") != outer or seen.get("display") != inner
+            or seen.get("live") is not live or not isinstance(seen.get("started"), list)):
+        return {}
+    return seen
+
+
+def route_observed():
+    # Status consumes the boot service's read-only observation, never raw EFI.
+    try:
+        data = json.loads(output("/usr/libexec/gofr-boot-choice", "status") or "{}")
+    except ValueError:
+        return False
+    return (isinstance(data, dict) and data.get("active") in ("direct", "systemd-boot")
+            and data.get("running_kernel") == os.uname().release)
+
+
 def checks():
     root = Path("/")
     live = (root / "usr/lib/gofr/live-system").is_file()
     shell = "/usr/bin/strata-shell"
-    outer = os.getenv("GOFR_KIOSK_SOCKET", "")
-    receipt = Path(os.environ["XDG_RUNTIME_DIR"]) / ("gofr-ready-" + outer)
-    try:
-        seen = json.loads(receipt.read_bytes())
-    except (OSError, ValueError):
-        seen = {}
+    seen = session_receipt(os.environ, live)
     procs = set()
     for exe in Path("/proc").glob("[0-9]*/exe"):
         try:
@@ -38,8 +65,7 @@ def checks():
     return {
         "Strata compositor": str(Path(shell).resolve()) in procs,
         "Weston DRM kiosk host (not standalone KMS)": "/usr/bin/weston" in procs,
-        "Apps on Strata display": bool(outer) and seen.get("display") == os.getenv("WAYLAND_DISPLAY")
-            and seen.get("outer") == outer != seen.get("display"),
+        "Apps on Strata display": bool(seen),
         "Requested startup client spawned": ("/usr/bin/gofr-installer" if live else "/usr/bin/gofr-welcome")
             in seen.get("started", []),
         "Wayland protocol": output("wayland-info") is not None,
@@ -57,7 +83,10 @@ def checks():
         "No installer leakage": live == (root / "usr/bin/gofr-installer").is_file(),
         "No deployment helper leakage": live == (root / "usr/libexec/gofr-deploy").is_file(),
         "Welcome": (root / "usr/bin/gofr-welcome").is_file(),
-        "RustyUKI": (root / "usr/bin/rustyuki").is_file(),
+        "Mutable package manager (DNF5)": os.access("/usr/bin/dnf5", os.X_OK),
+        "RustyUKI guarded updates": "--kernel-version" in
+            (output("/usr/bin/rustyuki", "kernel-update", "--help") or ""),
+        **({} if live else {"Boot route observed for this kernel": route_observed()}),
     }
 
 

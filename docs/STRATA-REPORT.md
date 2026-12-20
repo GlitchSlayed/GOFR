@@ -1,4 +1,4 @@
-# GOFR Strata · main refactor report
+# GOFR Strata · main refactor and RustyUKI integration report
 
 **Source and isolated tests, not a boot-tested distribution.** The application
 patch targets the uploaded main snapshot. No user disk, firmware, credential,
@@ -19,8 +19,10 @@ for application, rollback and guest tests.
   `a844ab0c6e13b62ff4b04b732f7490591419145cb49c1d39a1420d611f5d4365`.
   The source and RPM present the interfaces below. This is not a proof that
   the binary was built reproducibly from that source.
-- [RustyUKI 0.2.0](https://github.com/GlitchSlayed/RustyUKI/commit/f63f10fc6a563fa927b000f54ae667c5d34486da)
-  is pinned and rebuilt locally with the existing GOFR digest correction.
+- [RustyUKI 0.2.0](https://github.com/GlitchSlayed/RustyUKI/commit/2850a3007e6a8cb328d459a3eec74052b55675bd)
+  is pinned by commit, not just its unchanged version string. The new upstream
+  code provides real SHA-256 and guarded kernel updates. The old local
+  digest replacement is deleted; GOFR still independently hashes the UKIs.
   Neither the old nightly RPM nor a floating latest branch is substituted.
 
 ## What changed and why
@@ -128,27 +130,36 @@ connector selection, and test VT switches, suspend, keyboard layouts, touch,
 lock/unlock and unplug/replug. These need compositor work and real seat
 testing. No broad permissions on `/dev/input` or root compositor workaround.
 
+## WIP boundaries
+
+The builder verified the exact uploaded Shell RPM digest against the profile.
+This is evidence of input identity, not a native seat test. A newer Shell must
+be re-audited before changing the pin or removing Weston. Strata Appstore is
+not a build, install, session or first-login dependency. GOFR requires the
+DNF5 package and executable, keeps the root writable, and ships no placeholder
+Store launcher. Revisit integration once a reviewed build is available.
+
 ## RustyUKI: integration findings
 
-1. **The field named SHA-256 was not SHA-256.** The pinned
-   [inspection function](https://github.com/GlitchSlayed/RustyUKI/blob/f63f10fc/src/build/inspect.rs)
-   constructs a 64-character value from Rust's DefaultHasher and file size.
-   A real SHA-256 verifier rejects it. GOFR rebuilds the pinned source using Fedora's
-   absolute-path `sha256sum`, with file bytes on stdin, output validation and
-   two known-answer unit tests. The image and installer independently recompute
-   the digest using Python. An unpatched RPM is not silently accepted. The
-   separate upstream command-line fingerprint is not treated as a security
-   proof. The live build inspects the embedded kernel, dracut module and
-   command line; the installer checks its own UUID command line.
-2. **The CLI differs by verb.** [Source](https://github.com/GlitchSlayed/RustyUKI/blob/f63f10fc/src/cli.rs)
-   uses `activate --trial` for an existing UKI and `generate --boot-once`
-   for a new one. GOFR checks for both, matches manifests to the current
-   kernel, checks the mounted ESP's GPT identifier and EFI path, refuses
-   foreign one-shots, duplicate routes and unmanaged images, and never
-   elevates a read-only Welcome status request.
+1. **Manifest fix upstream.** The pinned
+   [inspection function](https://github.com/GlitchSlayed/RustyUKI/blob/2850a3007e6a8cb328d459a3eec74052b55675bd/src/build/inspect.rs)
+   rewinds the image and uses `/usr/bin/sha256sum`. GOFR no longer edits
+   Rust source. Its RPM check and read-only CI job require upstream tests
+   for known answers, a multi-megabyte artifact, direct UEFI and manager
+   trials. The installed-layer RPM requires both capability markers; an
+   older 0.2.0 package is not interchangeable. The media builder and installer
+   still compare the full payload with independent Python SHA-256 checks.
+   A digest detects inconsistency; it does not authenticate unsigned media.
+2. **Three distinct [CLI operations](https://github.com/GlitchSlayed/RustyUKI/blob/2850a3007e6a8cb328d459a3eec74052b55675bd/src/cli.rs).**
+   Offline `install` prepares the live or target image; `activate --trial`
+   changes routes for a known image; `kernel-update --kernel-version`
+   builds and arms a new one. The installer probes the required options
+   before review or writes. Live boot preference changes remain disabled.
+   GOFR verifies the versioned default, ESP, executable and manifest, and
+   refuses duplicate or existing targets, backups and foreign one-shots.
 3. **BootNext and loader entries are different controls.** The
-   [direct backend](https://github.com/GlitchSlayed/RustyUKI/blob/f63f10fc/src/backend/direct.rs)
-   registers a firmware entry. The [manager backend](https://github.com/GlitchSlayed/RustyUKI/blob/f63f10fc/src/backend/systemd_boot.rs)
+   [direct backend](https://github.com/GlitchSlayed/RustyUKI/blob/2850a3007e6a8cb328d459a3eec74052b55675bd/src/backend/direct.rs)
+   registers a firmware entry. The [manager backend](https://github.com/GlitchSlayed/RustyUKI/blob/2850a3007e6a8cb328d459a3eec74052b55675bd/src/backend/systemd_boot.rs)
    selects a loader entry and can call `bootctl update`. Merely selecting an
    entry cannot route a machine booting the UKI directly back through the
    manager. GOFR explicitly arms the manager's BootNext where needed. A
@@ -161,15 +172,18 @@ testing. No broad permissions on `/dev/input` or root compositor workaround.
    A compensating rollback is attempted for recognized changes. Firmware,
    ESP and configuration writes cannot be one atomic transaction. Power
    loss or unrelated edits require inspection; use a snapshot.
-5. **Kernel updates:** the [packaged hook](https://github.com/GlitchSlayed/RustyUKI/blob/f63f10fc/packaging/90-rustyuki.install)
-   uses plain generate and can return success after recording a failure.
-   The new profile shadows it under `/etc/kernel/install.d`, checks the
-   existing versioned default, requests a one-time trial for a new version,
-   preserves older entries and reports errors. Do not infer kernel health
-   from an RPM exit code. Failed or removed images are not automatically
-   pruned; keep modules for recovery and monitor the 4 GiB ESP. This is not
-   an automatic crash watchdog, saved-Windows preference or unbounded fallback
-   system. The firmware picker remains necessary in direct mode.
+5. **Kernel updates:** the [guarded operation](https://github.com/GlitchSlayed/RustyUKI/blob/2850a3007e6a8cb328d459a3eec74052b55675bd/src/kernel_update.rs)
+   rechecks the persistent choice before and after building, then uses
+   BootNext for direct UEFI or `bootctl set-oneshot` for systemd-boot.
+   It does not update the manager or request an extra timeout. GOFR keeps
+   its [downstream hook](https://github.com/GlitchSlayed/RustyUKI/blob/2850a3007e6a8cb328d459a3eec74052b55675bd/docs/kernel-hook.md)
+   in `/etc/kernel/install.d` for Welcome's journal and route checks.
+   Only one hook runs. The per-version failure marker and an interrupted
+   journal need inspection: an image can exist without being armed. Do
+   not run a second activation or reconcile blindly. Removal does not
+   automatically prune EFI images. Keep recovery modules and monitor
+   the 4 GiB ESP. There is no crash watchdog, saved Windows preference or
+   automatic recovery from a hang. A direct boot bypasses the manager.
 
 ## Installer and UX
 
@@ -199,12 +213,13 @@ Storage is unencrypted and a failed install is not transactional.
 | Area | Evidence |
 | --- | --- |
 | Main patch | Native Git binary diff, including file modes and reversible deletion of the old EFI blobs. Check, apply and reverse against a clean copy of the supplied main archive, not the older Welcome branch. |
-| Boot policy | 24 isolated tests, including manager ↔ direct, preserved foreign boot order, kernel updates, stale dialogs, fallback, unobserved boots, unhealthy systems, cancellation and rollback. Firmware is simulated. |
+| Boot policy | 30 isolated tests, including manager ↔ direct, preserved foreign boot order, kernel updates, stale dialogs, fallback, unobserved boots, unhealthy systems, cancellation and rollback. Firmware is simulated. |
 | Deployment | 18 isolated tests cover strict requests, replay/expiry, disk eligibility, complete zero scan, partition geometry, firmware drift, redaction, package identity, offline configuration and ordering. Disk and firmware commands are mocked. |
 | Session and media | 11 tests covering launcher/display boundaries, live-only assets and account, package policy, fixture staging, failed host, checksum utilities and media ordering. |
 | Build contracts | 10 tests for invalid profiles, extra partitions, DNF arguments, deterministic staged tar payload, ownership, stale inputs, XDG validation and systemd unit parsing in a disposable root with fixture programs. |
-| Existing Welcome staging | 4 tests. Total **67 passing offline checks** in this environment. Bash syntax and CI YAML were checked separately. The printed QEMU plan is not a boot. |
-| Native build and boot | **Not verified.** This environment lacks Cargo/rustc, Flutter/Dart, GTK4 and libadwaita development files, Fedora RPM/DNF5, the live media toolchain and QEMU/OVMF. The native target stopped at missing Cargo. No installable RPM, ISO, actual guest login, graphics, disk deployment or boot timing is claimed. |
+| Builder and guest readiness | 11 fixture tests: independent host checks, local commit and RPM identity, old CLI refusal, receipt validation, packaging gate and two launch paths. Cargo, RustyUKI and QEMU are test doubles here. |
+| Existing Welcome staging | 4 tests. Total **84 passing offline checks** in this environment. Bash syntax and CI YAML were checked separately. Both QEMU plans were inspected. The fixture restart is not a boot. |
+| Native build and boot | **Not verified.** This environment lacks Cargo/rustc, Flutter/Dart, GTK4 and libadwaita development files, Fedora RPM/DNF5, the live media toolchain and QEMU/OVMF. The native target stopped at missing Cargo. Git transport could not fetch a full RustyUKI checkout here. The immutable upstream source and tests were inspected, not compiled or run. No installable RPM, ISO, actual guest login, graphics, disk deployment or boot timing is claimed. |
 
 ### What still has to happen
 

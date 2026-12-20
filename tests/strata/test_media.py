@@ -15,7 +15,6 @@ stage = module("stage", "scripts/build/stage-strata.py")
 audit = module("audit", "scripts/build/audit-strata.py")
 session = module("session", SETUP / "session.py")
 diagnose = module("diagnose", SETUP / "diagnose.py")
-fix = module("digest", "packaging/strata-rustyuki/apply-digest.py")
 welcome = module("welcome", "src/welcome-flutter/tool/stage.py")
 
 
@@ -211,12 +210,11 @@ class Layers(TestCase):
         for block in src.split("<<'PY'\n")[1:]:
             compile(block.split("\nPY\n", 1)[0], "inline-profile", "exec")
 
-    def test_offline_checksum_fix_rejects_unrecognized_source(self):
-        fn = self.base / "inspect.rs"
-        fn.write_text("unrelated\n")
-        with self.assertRaises(ValueError):
-            fix.apply(fn, ROOT / "packaging/strata-rustyuki/digest.rs")
-        self.assertEqual(fn.read_text(), "unrelated\n")
+    def test_upstream_known_answers_include_uki_header_and_complete_payload(self):
+        # The RPM and CI test the Rust functions. Recompute their vectors independently here.
+        large = b"MZ" + bytes(range(251)) * (2_000_000 // 251) + bytes(range(2_000_000 % 251))
+        self.assertEqual(subprocess.check_output(["/usr/bin/sha256sum"], input=large).split()[0],
+                         b"dcd3e5826e7592ddd6de128b613200813a8a9f39f1974c7a8193e7bdf3c735da")
         for msg, expected in ((b"", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
                               (b"abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")):
             self.assertEqual(subprocess.check_output(["/usr/bin/sha256sum"], input=msg),

@@ -89,6 +89,12 @@ class BootFailure implements Exception {
     'live' => 'Choose how to boot after signing in to the installed system.',
     'secure-boot' =>
       'This preview cannot verify Secure Boot trust. Keep your current route.',
+    'unsupported-cli' =>
+      'This build needs RustyUKI with guarded kernel updates. Keep your current boot route.',
+    'unpinned-default' =>
+      'Pin the known-good systemd-boot entry before trying another kernel.',
+    'existing' =>
+      'An image, backup or manifest already exists for this kernel. Nothing was overwritten.',
     'unmanaged' =>
       'The running kernel needs its own verified RustyUKI image and manifest.',
     'foreign-oneshot' =>

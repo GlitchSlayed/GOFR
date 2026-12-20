@@ -21,7 +21,8 @@ PROGRAMS = (
     "usr/libexec/gofr-welcome/gofr-welcome", "usr/libexec/gofr-boot-choice",
     "usr/libexec/polkit-mate-authentication-agent-1", "usr/bin/agreety",
     "usr/bin/wayland-info", "usr/bin/pkexec", "usr/bin/bootctl", "usr/bin/ukify",
-    "usr/bin/rustyuki", "usr/bin/dbus-update-activation-environment",
+    "usr/bin/rustyuki", "usr/bin/dnf5", "usr/bin/flock", "usr/bin/sha256sum",
+    "usr/bin/dbus-update-activation-environment",
     "usr/bin/systemd-repart", "usr/bin/unsquashfs", "usr/bin/efibootmgr",
 )
 LIVE_ONLY = ("usr/lib/gofr/live-system", "usr/bin/gofr-installer", "usr/libexec/gofr-deploy",

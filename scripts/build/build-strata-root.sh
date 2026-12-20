@@ -23,11 +23,12 @@ for file in /usr/bin/strata-shell /usr/bin/strata-settings \
     rpm -qpl "$STRATA_RPM" | grep -Fx "$file" >/dev/null || fail "Strata RPM lacks $file"
 done
 shopt -s nullglob
-rusty=("$PWD"/out/strata-rustyuki/rustyuki-0.2.0-2.gofr1*.x86_64.rpm)
+rusty=("$PWD"/out/strata-rustyuki/rustyuki-0.2.0-3.gofr1*.x86_64.rpm)
 system=("$PWD"/out/strata-system/gofr-strata-system-45.2.0-*.x86_64.rpm)
 (( ${#rusty[@]} == 1 && ${#system[@]} == 1 )) || fail 'expected one audited local RPM per component'
 [[ $(rpm -qp --qf '%{NAME}:%{VERSION}' "${rusty[0]}") == rustyuki:0.2.0 ]] || fail 'unexpected UKI package'
-rpm -qp --provides "${rusty[0]}" | grep -Fx 'gofr-rustyuki-sha256 = 1' >/dev/null || fail 'need the SHA-256 rebuild'
+rpm -qp --provides "${rusty[0]}" | grep -Fx 'gofr-rustyuki-sha256 = 1' >/dev/null || fail 'missing SHA-256 support'
+rpm -qp --provides "${rusty[0]}" | grep -Fx 'gofr-rustyuki-kernel-update = 1' >/dev/null || fail 'missing guarded kernel update'
 [[ $(rpm -qp --qf '%{NAME}:%{VERSION}' "${system[0]}") == gofr-strata-system:45.2.0 ]] || fail 'unexpected system package'
 work="$(mktemp -d "$PWD/out/.new-installroot-XXXXXXXX")"
 root="$work/root"
@@ -66,6 +67,7 @@ fi
 python3 -IB scripts/build/audit-strata.py "$root" --session strata
 rpm --root "$root" -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | LC_ALL=C sort > "$work/packages"
 printf 'Strata Shell %s\n' "$strata_pin" > "$work/inputs"
+printf 'RustyUKI %s\n' "$(python3 -IB scripts/build/contract.py rustyuki)" >> "$work/inputs"
 sha256sum "${rusty[0]}" "${system[0]}" profiles/strata.json >> "$work/inputs"
 mv -T "$work/packages" out/strata-packages.txt
 mv -T "$work/inputs" out/strata-inputs.txt

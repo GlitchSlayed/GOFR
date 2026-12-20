@@ -1,40 +1,71 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Read-only build diagnostics. No package installation, device scans or VM starts."""
+"""Read-only builder diagnostics. No installation, network, devices or firmware."""
 from pathlib import Path
+import hashlib
+import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 
+PROFILE = Path(__file__).resolve().parents[2] / "profiles/strata.json"
+RELEASE = Path("/etc/fedora-release")
+
+
+def rpm_matches(path, expected):
+    if not (path.is_absolute() and not path.is_symlink() and path.is_file()):
+        return False
+    try:
+        with path.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest() == expected
+    except OSError:
+        return False
+
+
+def has_commit(repo, pin):
+    if not (repo.is_absolute() and not repo.is_symlink() and repo.is_dir()
+            and re.fullmatch(r"[0-9a-f]{40}", pin)):
+        return False
+    # Never download an object, honor replacements, discover a parent repo
+    # or silently use a caller's GIT_DIR while inspecting a local checkout.
+    env = dict(PATH=os.environ.get("PATH", os.defpath), GIT_NO_REPLACE_OBJECTS="1",
+               GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_TERMINAL_PROMPT="0",
+               GIT_CEILING_DIRECTORIES=str(repo.parent))
+    try:
+        p = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", pin + "^{commit}"],
+                           env=env, capture_output=True, text=True, timeout=10)
+        return p.returncode == 0 and p.stdout.strip() == pin
+    except (OSError, subprocess.SubprocessError):
+        return False
+
 
 def report():
-    base = Path("/etc/fedora-release")
-    checks = {"Fedora 45 x86_64": base.is_file() and "release 45 " in base.read_text()
+    pins = json.loads(PROFILE.read_bytes())["inputs"]
+    checks = {"Fedora 45 x86_64": RELEASE.is_file() and "release 45 " in RELEASE.read_text()
               and platform.machine() == "x86_64"}
     for category, names in {
         "Apps": "cargo rustc flutter dart clang cmake ninja pkg-config",
-        "Packages": "dnf5 rpmbuild rpm git gcc",
-        "Media": "dracut ukify lsinitrd xorriso mkfs.vfat mmd mcopy mksquashfs objcopy setfiles rsync",
-        "Guest": "qemu-img qemu-system-x86_64",
+        "Packages": "dnf5 rpmbuild rpm git gcc g++ sha256sum",
+        "Media": ("dracut ukify lsinitrd xorriso mkfs.vfat mmd mcopy mksquashfs "
+                  "objcopy setfiles rsync openssl systemd-detect-virt"),
     }.items():
         for exe in names.split():
             checks[f"{category}: {exe}"] = shutil.which(exe) is not None
-    for key, arg in (("RUSTYUKI_SRC", "is_dir"), ("STRATA_RPM", "is_file")):
-        value = Path(os.environ.get(key, ""))
-        checks[key] = value.is_absolute() and getattr(value, arg)() and not value.is_symlink()
+    checks["RUSTYUKI_SRC contains " + pins["rustyuki_commit"]] = has_commit(
+        Path(os.environ.get("RUSTYUKI_SRC", "")), pins["rustyuki_commit"])
+    checks["STRATA_RPM SHA-256 " + pins["strata_sha256"]] = rpm_matches(
+        Path(os.environ.get("STRATA_RPM", "")), pins["strata_sha256"])
     for pkg in ("gtk4", "libadwaita-1", "gtk+-3.0"):
         checks[pkg] = bool(shutil.which("pkg-config")) and subprocess.run(
             ["pkg-config", "--exists", pkg], capture_output=True).returncode == 0
-    checks["OVMF code + template"] = any(
-        (Path(x) / ("OVMF_CODE" + suffix)).is_file() and (Path(x) / ("OVMF_VARS" + suffix)).is_file()
-        for x, suffix in (("/usr/share/edk2/ovmf", ".fd"), ("/usr/share/OVMF", "_4M.fd")))
     return checks
 
 
 if __name__ == "__main__":
     result = report()
-    print("Presence checks only. No installation, build or firmware access.")
+    print("Builder tooling and pinned inputs only. For the separate VM host use make doctor-guest.")
     for name, passed in result.items():
-        print(("OK      " if passed else "MISSING ") + name)
+        print(("OK      " if passed else "MISSING OR MISMATCHED ") + name)
     raise SystemExit(0 if all(result.values()) else 1)

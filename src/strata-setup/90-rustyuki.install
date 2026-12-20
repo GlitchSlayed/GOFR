@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Mask the upstream same-name hook in this profile. Its plain "generate"
-# sets a permanent systemd-boot default or leaves the direct UKI unarmed.
+# Extend the upstream guarded update with GOFR's Welcome journal and route checks.
+# Only this higher-priority /etc hook runs; do not arm a second trial from /usr.
 set -euo pipefail
 [[ ! -e /usr/lib/gofr/live-system ]] || exit 0
+case "${1:-}" in add|remove) ;; *) exit 0 ;; esac
 version="${2:-}"
 [[ $version =~ ^[a-zA-Z0-9][a-zA-Z0-9._+~-]{0,126}$ ]] || exit 1
 case "${1:-}" in
@@ -15,13 +16,17 @@ case "${1:-}" in
         fi
         pending=/var/lib/uki-build/pending-failures
         mkdir -p "$pending"
+        # Same serialization point as the upstream fallback. A concurrent call
+        # cannot clobber a success marker or request a second firmware trial.
+        exec 9>"$pending/.kernel-update.lock"
+        flock -n 9 || { echo 'GOFR: another kernel update is in progress.' >&2; exit 1; }
         if /usr/libexec/gofr-boot-choice kernel-add "$version"; then
             rm -f "$pending/$version.failed"
             exit 0
         fi
-        printf 'Not armed: review firmware, current kernel and pending trial before retrying.\n' \
+        printf 'Update not verified. Check the pending trial, firmware and ESP before retrying.\n' \
             > "$pending/$version.failed"
-        echo "GOFR: kernel $version was NOT armed. Resolve the trial before retrying." >&2
+        echo "GOFR: kernel $version could not be verified. Resolve the trial before retrying." >&2
         exit 1
         ;;
     remove)

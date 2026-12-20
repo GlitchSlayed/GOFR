@@ -14,6 +14,31 @@ jobs:
         with:
           persist-credentials: false
       - run: make test
+  rustyuki:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read reviewed upstream pin
+        id: source
+        run: echo "commit=$(python3 -IB scripts/build/contract.py rustyuki)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          repository: GlitchSlayed/RustyUKI
+          ref: ${{ steps.source.outputs.commit }}
+          path: upstream-rustyuki
+          persist-credentials: false
+      - name: Exercise upstream digest, trial and CLI contracts (unprivileged)
+        working-directory: upstream-rustyuki
+        env:
+          PIN: ${{ steps.source.outputs.commit }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PIN"
+          cargo fetch --locked
+          cargo build --release --frozen
+          bash ../packaging/strata-rustyuki/verify-rustyuki.sh
   native:
     runs-on: ubuntu-24.04
     container: registry.fedoraproject.org/fedora:45

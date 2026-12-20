@@ -21,10 +21,17 @@ GNOME Session, GDM, Xorg or Xwayland. Native GNOME applications including
 Nautilus, Text Editor, Calculator, Loupe, Papers and Ptyxis are intentional.
 Toolkit dependencies may include X client libraries.
 
+RustyUKI is pinned to [2850a300](https://github.com/GlitchSlayed/RustyUKI/commit/2850a3007e6a8cb328d459a3eec74052b55675bd).
+Kernel updates use its guarded one-time trial, not an immediate default change.
+Strata Shell is still required; the unfinished Strata Appstore is not. Use DNF5
+for the installed system. No store service, online account or network is needed
+for live startup, installation from the ISO or first login.
+
 ```sh
 make plan     # inspect the reviewed profile
 make test     # isolated policy and packaging tests; no VM or disk access
-make doctor   # report what's missing; does not install anything
+make doctor         # Fedora builder tools, Shell RPM hash and RustyUKI commit
+make doctor-guest   # QEMU host and paired OVMF files only
 ```
 
 - [Build, boot, install and recover](docs/STRATA-SETUP.md)
