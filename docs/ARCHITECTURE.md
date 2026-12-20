@@ -1,134 +1,118 @@
-# GOFR Architecture & Design Specification
+# GOFR 45 architecture
 
-**Glitchy's Opinionated Fedora Remix (GOFR)** is an x86_64 UEFI Linux distribution based on Fedora Workstation, designed for modern performance, Unified Kernel Image (UKI) booting via `systemd-boot` and RustyUKI, and streamlined developer workflows.
+## The build is a directed graph
 
----
-
-## 1. Architectural Philosophy: Fedora with Opinions
-
-GOFR preserves Fedora Workstation's core integrity, stability, and broad compatibility while introducing targeted modernizations:
-
-- **Base Distribution:** Fedora Workstation 45 (`x86_64`) with official Fedora repositories.
-- **Desktop Environment:** Full GNOME desktop on Wayland with standard desktop services.
-- **Audio & Media:** Low-latency PipeWire & WirePlumber audio/video routing.
-- **Security:** SELinux strictly maintained in `Enforcing` mode.
-- **Package Management:** Native RPM + DNF5 package transactions.
-- **Package Repositories:** Fedora base, updates, official RPM Fusion Free & Nonfree, and CachyOS COPR enabled with OpenPGP verification.
-
-Customizations are delivered via modular, versioned RPM packages (`gofr-*`) rather than unversioned post-install shell hacks.
-
----
-
-## 2. Delivery Architecture: Dual-Channel Distribution
-
-GOFR supports two primary delivery models tailored for different deployment needs:
-
-```mermaid
-flowchart TD
-    subgraph Delivery Channels
-        A["Netinstall ISO (Primary) < 100 MiB"]
-        B["Pre-Installed Workstation QCOW2 (~3.0 GiB)"]
-    end
-
-    subgraph Installation & Provisioning
-        A -->|Streams Packages Live| C["Anaconda / Kickstart"]
-        C -->|Installs| D["Disk: 4 GiB ESP + Btrfs Root"]
-        B -->|Direct Virtualization| D
-    end
-
-    subgraph System Execution
-        D --> E["UEFI Firmware"]
-        E --> F["systemd-boot (/efi/EFI/BOOT/BOOTX64.EFI)"]
-        F --> G["Type #2 UKI (/efi/EFI/Linux/*.efi)"]
-        G --> H["CachyOS Kernel + Btrfs Subvolumes"]
-    end
+```text
+profiles/strata.json ── contract.py ── reviewed Fedora package arguments
+           │                 └──────── storage, region, desktop and boot contracts
+           ├── Rust installer build.rs ──────────────┐
+           ├── Flutter SDK pin ───── Welcome ────────┤ stage-strata.py
+           │                                        ├─ installed layer → GOFR RPM
+           │                                        └─ live-only layer
+           ├── RustyUKI commit → vendor + digest correction → local RPM + SRPM
+           └── supplied Strata Shell RPM digest
+                              │
+                 verified preparation receipt
+                              │
+              Fedora installroot, no boot activation
+                              │
+              checked installed root → GOFR/target.sqfs
+                              │  then add live-only files, user, policy and receipt
+              checked live root → LiveOS/squashfs.img
+                              │  then make the separate media UKI
+              offline RustyUKI → verified FAT/UEFI El Torito ISO
 ```
 
-### Channel 1: Netinstall ISO (Recommended)
-- **Size:** ~84 MiB (< 1 GiB).
-- **Benefits:** Rapid download, always up-to-date (installs current packages directly from upstream mirrors), and highly customizable.
-- **Use Cases:** Bare-metal desktop installations, customized Kickstart profiles (minimal, Sway, Hyprland, headless servers).
+[The profile](../profiles/strata.json) is data, never a shell script.
+[contract.py](../scripts/build/contract.py) rejects unknown profiles, package
+arguments, unsafe storage changes, conflicting sessions and extra partitions.
+It compares independent producer inputs (RustyUKI, repart and the Flutter pin)
+before the first package transaction. The Rust app compiles region choices from
+the same file the installed live backend reads.
 
-### Channel 2: Pre-Installed Virtual Machine Disk Image
-- **Size:** ~3.0 GiB (split into 1800MB chunks `.part00` and `.part01` for GitHub Releases).
-- **Benefits:** Instant boot without undergoing an interactive installation.
-- **Use Cases:** QEMU/KVM virtual machines, cloud instances, and local testing.
+**Prepare, as the build user.** Compile and test the two apps, stage disjoint
+layers and package the installed layer. Build the corrected RustyUKI package
+from the exact commit, not the caller's current branch or a remote nightly.
+[prepare.py](../scripts/build/prepare.py) records source, package and layer
+hashes and modes. It detects stale outputs; the record is neither a signature
+nor an authorization boundary against a hostile builder. Use one dedicated
+build VM with no shared workspace or concurrent writers.
 
----
+**Compose, as root only inside that disposable Fedora VM.** Check the preparation
+record and the supplied RPM digest. Resolve stock Fedora packages and the two
+low-level local inputs first. The staged GOFR package is installed in a second
+local-only DNF transaction after the kernel scripts finish. This avoids running
+the installed kernel update policy in a half-built root. A separate greetd
+drop-in selects `/etc/greetd/gofr.toml`, leaving Fedora's `config.toml` and PAM
+stack alone. The GOFR kernel-install layout selects RustyUKI for both stages;
+RustyUKI still invokes dracut and ukify. The new layer is a development binary
+package, not a complete source distribution.
 
-## 3. Storage & Partition Layout
+**Audit twice.** The installed payload is captured before adding live-only state.
+Its contents, not the running overlay, are deployed. [audit-strata.py](../scripts/build/audit-strata.py)
+checks package names, the single session entry, the required executables,
+the profile and critical policies, and excludes login/host state. The second
+audit requires the live installer, active-local-user authorization and initial
+login. Both roots must contain Welcome.
 
-GOFR discards legacy partitioning and separate `/boot` partitions in favor of a modern UEFI standard:
+## Desktop session
 
-| Partition | Mount Point | Filesystem | Default Size | Purpose |
-| :--- | :--- | :--- | :--- | :--- |
-| **ESP** | `/efi` | FAT32 (`vfat`) | **4 GiB** (4096 MiB) | Houses `systemd-boot`, EFI binaries, active UKIs, fallback slots, and firmware update capsules |
-| **Root** | `/` | Btrfs | Remainder | Subvolume `@` containing the root filesystem |
-| **Home** | `/home` | Btrfs | Remainder | Subvolume `@home` for persistent user homes and data |
-| **Swap** | N/A | zram | Scaled | Dynamic swap-on-zram configured via Fedora defaults |
+The greetd command and Wayland desktop file both point at
+`gofr-strata-session`. It starts Weston with DRM and kiosk-shell, then a
+fullscreen Strata child on that private host socket. The Strata
+`--command` callback must establish a *different*, user-owned Wayland display.
+Only the callback imports that display into the user bus and launches a
+PolicyKit agent and the appropriate startup client. No polling daemon relaunches
+a closed window. On compositor exit, the wrapper closes the hosted session.
+There is no alternate GNOME/X desktop.
 
-### Why a 4 GiB ESP at `/efi`?
-Standard Linux installations typically allocate 512 MiB to 1 GiB for the ESP. In a pure Unified Kernel Image model, each standalone UKI binary encapsulates the kernel, full Dracut initramfs, CPU microcode, and boot splash (typically 80–120 MiB per kernel version). A 4 GiB ESP guarantees sufficient headroom for:
-- Multiple rolling CachyOS kernel generations.
-- Automatic fallback slots (`.prev.efi`).
-- Recovery environments and diagnostic UKIs.
-- UEFI firmware updates via `fwupd` without risk of out-of-space bootloader corruption.
+`gofr-check-session` returns local JSON booleans. A spawn receipt records that
+a child started, not that it painted or accepted input. Welcome's recovery
+step calls this check only when selected, without elevation. GUI, portal and
+input behavior still require an actual guest.
 
----
+## Deployment
 
-## 4. Boot Architecture: UEFI & UKI-Centric
+The UI never runs as root. Its fixed pkexec target takes one verb and bounded
+JSON on stdin. It cannot accept a disk path, command, custom partition plan
+or filesystem from a client.
 
-GOFR uses **Boot Loader Specification (BLS) Type #2**:
+1. `probe` identifies one blank-looking tagged virtio disk. Its token binds
+   device metadata and sequence, the current boot, the media and initial
+   firmware order. It is not authorization to install.
+2. `review` receives six public choices only. It validates the image, checks
+   for account and group collisions, dry-runs repart and rechecks identity.
+   The last review is a root-only, 20-minute, single-use ticket in `/run`.
+3. `install` binds typed serial, choices, ticket and affirmative consent.
+   The secret is sent on stdin only. In a private mount namespace, the helper
+   rechecks the image, reads every byte of the disk, dry-runs again and
+   revalidates the target and firmware before writing.
+4. Verify GPT partition types, labels, sizes and filesystems. Create writable
+   Btrfs subvolumes, extract the clean target, provision the user, build an
+   offline UKI, inspect its digest and root command line, label and sync,
+   then register and read back the manager entry. Prior firmware order must
+   remain as a suffix. There is no automatic reboot.
+5. Only byte-counted checks show percentages. The client also requires ordered
+   phases, a complete success event and a successful exit. A failed or lost
+   protocol after possible writes never offers a blind retry. The volatile
+   diagnostic is a small redacted record, not command output.
 
-```
-[ UEFI Firmware ]
-       │
-       ▼
-[ /efi (4 GiB FAT32 ESP) ]
-       ├── EFI/BOOT/BOOTX64.EFI          (systemd-boot binary)
-       ├── loader/loader.conf            (timeout, entry configuration)
-       └── EFI/Linux/                    (BLS Type #2 UKI binaries)
-             ├── gofr-cachyos.efi        (Active CachyOS UKI)
-             └── gofr-cachyos.prev.efi   (Preserved fallback slot)
-       │
-       ▼
-[ Btrfs Root Filesystem ]
-       ├── Subvolume @                   (Mounted at /)
-       └── Subvolume @home               (Mounted at /home)
-```
+This is accidental-write protection for a single-purpose VM. It is not an
+authorization model for hostile live users, a signed payload chain, a recovery
+filesystem or a transactional disk rollback.
 
-- **Bootloader:** `systemd-boot` natively scans `/efi/EFI/Linux/` and presents discovered `.efi` binaries in the boot menu. Normal boots execute instantly (`timeout 0`), while trial boots or failed boots automatically arm a 3-second one-shot recovery window.
-- **Direct UKI Option:** Optionally boots directly from UEFI firmware NVRAM via `efibootmgr`, bypassing intermediate bootloaders for maximum performance with one-shot `BootNext` trial protection.
-- **Graphical Onboarding (`gofr-welcome`):** A native Libadwaita application presented during live installation sessions allowing users to graphically select between `systemd-boot` and `Direct UKI`.
-- **UKI Builder:** [RustyUKI](https://github.com/GlitchSlayed/RustyUKI) and `systemd-ukify` compile the PE binary.
-- **Rollback Durability:** During kernel updates, the prior operational UKI is preserved as `.prev.efi`. If an updated kernel fails to boot, the system automatically falls back to the previous kernel.
+## Startup changes
 
----
+`gofr-boot-observe.service` reads managed EFI evidence at boot. It does not
+confirm a trial, edit firmware or gate the login service. The unprivileged
+status command compares the boot ID, running kernel, observed route, pending
+identity and service health. Missing evidence is shown as **unverified**, never
+inferred from the configured backend.
 
-## 5. Performance Kernel Subsystem
-
-- **Kernel:** [CachyOS Linux Kernel](https://github.com/CachyOS/linux-cachyos) (`kernel-cachyos`).
-- **Features:**
-  - BORE (Burst-Oriented Response Enhancer) CPU scheduler for optimal interactive desktop latency.
-  - Performance-tuned compiler optimizations (x86-64-v3 instructions).
-  - Modern filesystem optimizations for Btrfs, NVMe, and memory subsystems.
-- **Source:** Verified Fedora COPR (`bieszczaders/kernel-cachyos`).
-
----
-
-## 6. Shell & Modern CLI Stack
-
-- **Default User Login Shell:** [Brush](https://github.com/reubeno/brush) registered in `/etc/shells` and set as the default shell for new user accounts via `useradd -D -s /usr/bin/brush`. Root and system service scripts retain full POSIX / Bash compatibility.
-- **Cross-Shell Prompt:** [Starship](https://starship.rs) initialized automatically for Brush and interactive shells (`/etc/profile.d/gofr-defaults.sh` and skeleton config `/etc/skel/.config/brush/brushrc`).
-- **Smart Directory Navigation:** [zoxide](https://github.com/ajeetdsouza/zoxide) initialized in user interactive sessions (`/etc/profile.d/gofr-defaults.sh`).
-- **Modern User Space Tools:** [uutils-coreutils](https://github.com/uutils/coreutils) exposed via safe interactive alias `uu` while preserving GNU coreutils for script execution.
-- **Modern Terminal Utilities:** Pre-installed [starship](https://starship.rs), [ripgrep](https://github.com/BurntSushi/ripgrep), [fd-find](https://github.com/sharkdp/fd), [bat](https://github.com/sharkdp/bat), [eza](https://github.com/eza-community/eza), and [btop](https://github.com/aristocratos/btop).
-
----
-
-## 7. System Services & Boot Optimization
-
-GOFR trims unneeded startup services to achieve fast desktop boot times and lower memory consumption:
-
-- **`NetworkManager-wait-online.service` Disabled:** Disabled by default via `/usr/lib/systemd/system-preset/50-gofr.preset` and installer provisioning. Standard Fedora desktop sessions do not require blocking boot progress waiting for all network interfaces to negotiate full connectivity; user applications and background daemons connect asynchronously.
-- **`ModemManager.service` Disabled:** Disabled by default (`systemctl disable --now ModemManager.service`). Desktop and virtual machine installations rarely possess cellular/broadband modems; disabling ModemManager saves RAM and prevents serial/USB bus scanning during startup. Users requiring cellular connections can easily re-enable it via `sudo systemctl enable --now ModemManager.service`.
+A privileged change requires a matching dialog revision, transaction lock,
+configuration and live firmware validation. A one-time trial retains the old
+order. Only a different, verified, healthy boot can be promoted. Cancel checks
+ownership of both firmware and loader one-shots before touching either.
+Power loss can split firmware, file and configuration writes; an interrupted
+promotion needs human review. The [runbook](STRATA-SETUP.md) describes
+recovery, kernel updates and known limits.

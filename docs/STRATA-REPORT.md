@@ -1,47 +1,52 @@
-# GOFR Strata · integration and boot report
+# GOFR Strata · main refactor report
 
-**Verdict: source patch ready for guest bring-up, not a verified bootable release.**
-The old ISO could not install an OS. The new source implements the missing
-live-root, session, deployment and boot-policy paths. The available build
-machine has not produced an ISO or booted the RPM. No host partition, ESP,
-firmware setting or account was changed.
+**Source and isolated tests, not a boot-tested distribution.** The application
+patch targets the uploaded main snapshot. No user disk, firmware, credential,
+account or remote repository was changed. Use [the runbook](STRATA-SETUP.md)
+for application, rollback and guest tests.
 
-**Most important design decision:** use the supplied Strata alpha on a small
-Wayland kiosk host for the development build. This is not standalone Strata
-DRM. Both the live session and the normal login launch the same Strata shell.
-Native Linux apps are clients of Strata, not clients of its display host.
-There is no automatic switch to GNOME, an X server, Sway or a demo desktop.
+## Input identity and provenance
 
-## Exact artifacts inspected
+- Main archive `GOFR-main(1).zip`, 335,422 bytes. Archive commit
+  `6bfb0006da1dd3975ae11e41d5663b97c3893035`; SHA-256
+  `ee9a8ecd4ba6230840cad8892826734ec6878e81590068c537dcf0d1846692a9`.
+  The archive passed integrity checks. Its reconstructed **Git tree hash**
+  (not a commit) is `356028df08c10d57fd45805153cac1826c5ca815`.
+  This is an archive base, not an assertion about a later remote tip.
+- The prior integration audit recorded Strata Shell source
+  `2c5a7763f91e4a858dec3b9597275b1d4a4447b9` and the owner-supplied
+  `strata-shell-0.1.0-alpha.1-fc45.x86_64.rpm`, SHA-256
+  `a844ab0c6e13b62ff4b04b732f7490591419145cb49c1d39a1420d611f5d4365`.
+  The source and RPM present the interfaces below. This is not a proof that
+  the binary was built reproducibly from that source.
+- [RustyUKI 0.2.0](https://github.com/GlitchSlayed/RustyUKI/commit/f63f10fc6a563fa927b000f54ae667c5d34486da)
+  is pinned and rebuilt locally with the existing GOFR digest correction.
+  Neither the old nightly RPM nor a floating latest branch is substituted.
 
-| Input | Evidence |
+## What changed and why
+
+The supplied main already contained the first Strata integration, as well as
+older incompatible build paths. It was worth keeping the two real applications,
+the narrow VM-only deployment policy, the known upstream interfaces and the
+failure tests. It was not worth preserving multiple ways to create different
+artifacts under the same product name.
+
+| Previous risk | New behavior |
 | --- | --- |
-| GOFR-gofr-strata-welcome.zip | 80 files; Git archive comment `e5c0cb470fbbe3a5105682f9416edbae4e5be988`; SHA-256 `dc0d789c445069559802f83d4858d1e263612544dfafcb6d2bb1d2c2e048980f` |
-| Strata-Shell-main.zip | 54,028,383 bytes; archive comment `2c5a7763f91e4a858dec3b9597275b1d4a4447b9`; SHA-256 `7b12735cd7b69b0648a9103c751702863ac5acb1ab8bfe69c1fa4de6a5f8c8f7` |
-| strata-shell-0.1.0-alpha.1-fc45.x86_64.rpm | 43,909,396 bytes; header `strata-shell 0.1.0~alpha.1-1.fc45 x86_64`; SHA-256 `a844ab0c6e13b62ff4b04b732f7490591419145cb49c1d39a1420d611f5d4365` |
-| RustyUKI | GOFR's [pinned upstream commit](https://github.com/GlitchSlayed/RustyUKI/commit/f63f10fc6a563fa927b000f54ae667c5d34486da), version 0.2.0. Source inspection, not execution of a downloaded RPM. |
+| Old banner-only EFI image, GNOME Workstation/Sway kickstarts, prebuilt EFI files and release scripts coexisted with Strata. | One Make graph and one reviewed profile. Obsolete paths are removed, not hidden behind more targets. Their exact sources stay in Git history. CI is read-only and does not publish. |
+| Multiple sources of package and boot defaults, including a second Welcome executable. | Native apps plus GOFR's installed session and Flutter Welcome are staged once. A local installed-layer RPM owns the GOFR files. The live installer and its authorization are never in that package. |
+| A new RPM owning Fedora's existing greetd config would collide. | A [greetd configuration override](https://man.archlinux.org/man/greetd.1.en) selects a separate GOFR file. The [Fedora greetd package](https://packages.fedoraproject.org/pkgs/greetd/greetd/fedora-45.html) retains its config, binary, PAM and service. |
+| Multiple kernel handlers might emit competing entries. | A dedicated [kernel-install](https://raw.githubusercontent.com/systemd/systemd/v262/man/kernel-install.xml) layout and generator settings select RustyUKI. Its explicit update hook remains visible, reports failure and does not delete older images. Verify the resolved Fedora hooks during guest testing. |
+| The earlier review page was a local summary, not a verified install plan. | Media hash, user/group collision, partition dry-run, target and firmware checks precede a short-lived, single-use review. No password goes to review. The commit repeats potentially stale checks before writes and verifies GPT, filesystems, UKI and boot order. |
+| A reboot alone could make Keep visible even after fallback. | A parallel read-only service records managed route evidence. Welcome shows default, actual route, running kernel, pending route and why Keep is unavailable. A stale dialog cannot accept or discard a different trial. |
+| Partial failures and recovery were hard to interpret. | Measured byte progress during checks, a redacted volatile installer record, no blind retry after possible writes, refreshable boot status and an opt-in local session report in Welcome. |
 
-Both ZIPs passed the archive integrity test. Git archive comments identify their
-reported snapshots, not a verification of the current remote HEAD. The Strata
-source archive was read selectively, without following bundled icon links.
-The RPM header and its 13,778-member zstd/CPIO payload were inspected without
-running scriptlets, installing packages or executing the binaries. The RPM and
-source match the interfaces used here; this is not a reproducible-build proof.
-
-## What was actually broken in GOFR
-
-| Finding in the supplied snapshot | Change |
-| --- | --- |
-| `scripts/build/build-iso.sh` generated a tiny C `/init` that printed a success banner, made a power-off syscall and never started Anaconda, a desktop or a package transaction. Different command lines did not turn it into an installer. | Isolate as `make smoke-iso`. The default `make iso` now builds a separate live root and offline target, a real dracut live initramfs and a RustyUKI-built boot image. |
-| `scripts/test/test-iso-boot.sh` recognized this banner as success. The old release workflow could publish both that image and a GNOME Workstation build. | The smoke test can only select legacy fixtures. Active CI runs isolated checks and defines a separate native build job. No automatic release or privileged old workflow. The historical workflows are retained under `docs/legacy/` with disabled extensions. |
-| The Workstation script selected GNOME/GDM and ran ukify directly, producing a differently named EFI image, not the managed versioned artifact expected by a RustyUKI chooser. | The Strata branch uses greetd, a single session and pinned RustyUKI for both images. The old release and workstation aliases refuse to publish unverified outputs. |
-| The older Welcome package and the new Flutter bundle both owned `/usr/bin/gofr-welcome`; the older package was a session selector, not this tour. | Build only four GOFR distribution RPMs on the new path. Stage the actual Flutter bundle and GTK installer separately. Reject the conflicting package. |
-| RPM selection could trust stale sibling files or treat a failed HTTP download as a file. | Separate build directory, exact input digests, queried RPM metadata and an explicit corrected RustyUKI capability. No automatic download of the old binary. |
-| A generic first-login autostart file cannot guarantee launch on this Strata version. | Call the startup client once from Strata's own display callback. Do not copy the live account, installer or its permissive VM-only authorization to the installed root. |
-
-The historical scripts are retained for comparison; calling them directly is
-not the new Strata build. The old release pipeline has not been repurposed to
-publish an untested image.
+**Deliberate reductions.** This profile uses the stock Fedora kernel. The
+old CachyOS switch, third-party repo presets, automatic login-shell changes,
+alternate desktop builds and historical release jobs are not supported here.
+Interactive zoxide and optional Starship integration do not replace system
+commands. Review a separate signed kernel/repository policy before adding
+another profile. The supplied main roadmap and upstream issue links remain.
 
 ## StrataShell: what the actual RPM can and cannot do
 
@@ -97,8 +102,8 @@ git -C /path/to/Strata-Shell apply --check /absolute/path/to/GOFR/packaging/stra
 git -C /path/to/Strata-Shell apply /absolute/path/to/GOFR/packaging/strata-shell/0001-gofr-desktop-names.patch
 ```
 
-Rebuild and review a replacement RPM before opting into a changed digest via
-`STRATA_SHA256`. The supplied RPM has not been modified. The source patch
+Rebuild and review a replacement RPM before updating its digest in
+`profiles/strata.json`. The supplied RPM has not been modified. The source patch
 does not add native input support.
 
 **No GNOME desktop or X server is different from no GNOME or X libraries.**
@@ -128,8 +133,7 @@ testing. No broad permissions on `/dev/input` or root compositor workaround.
 1. **The field named SHA-256 was not SHA-256.** The pinned
    [inspection function](https://github.com/GlitchSlayed/RustyUKI/blob/f63f10fc/src/build/inspect.rs)
    constructs a 64-character value from Rust's DefaultHasher and file size.
-   A real SHA-256 verifier rejects it. The checked main-branch source had the
-   same implementation. This patch rebuilds the pinned source using Fedora's
+   A real SHA-256 verifier rejects it. GOFR rebuilds the pinned source using Fedora's
    absolute-path `sha256sum`, with file bytes on stdin, output validation and
    two known-answer unit tests. The image and installer independently recompute
    the digest using Python. An unpatched RPM is not silently accepted. The
@@ -190,19 +194,32 @@ a sandbox against a malicious guest administrator or hostile media. Neither
 an inline digest nor the test PolicyKit rule authenticates a malicious ISO.
 Storage is unencrypted and a failed install is not transactional.
 
-## Validation record
+## Verification and open gates
 
-| Area | Evidence from this run |
+| Area | Evidence |
 | --- | --- |
-| GOFR patch | Checked against the original archive contents, including executable modes. Clean application and reverse-check are the delivery gates. |
-| Boot policy | 18 Python tests: simulated route changes, exact EFI identity, trial failure, cancellation, manager return, retained Windows order, new kernels, rollback and digest mismatch. |
-| Deployment | 12 Python tests: fixture-only disk and account policy, zero/read-length tests, zram handling, payload mismatch, changed destination, dry-run ordering, command construction and offline target filesystem files. No real device opened. |
-| Session/media | 11 Python tests: disjoint layers, guest login profiles, package exclusion, simulated socket ownership, correct nested invocation, no host-display fallback, inline profile syntax and checksum utility output. |
-| Existing Welcome | 4 original Python staging tests passed. New Flutter widget tests are included but have not run. |
-| Static integration | ZIP integrity, RPM header/payload and ELF review, Bash syntax, workflow YAML parse, known digest vectors for coreutils, RustyUKI source replacement and separate Strata source patch application/reversal. |
-| Native execution | **Not run.** This environment lacks Cargo/rustc, Flutter/Dart, GTK4/libadwaita development packages, RPM/DNF5, Weston, dracut, UKI/ISO tooling, QEMU and OVMF. The native test stopped at missing Cargo. Package downloads were unavailable here. The media builder correctly rejected this non-Fedora environment. The printed QEMU plan is not a boot. |
-| Release acceptance | **Open.** Resolve Fedora packages, compile both apps and the corrected RustyUKI package, boot live media, verify input and GTK/Flutter drawing, test installation twice, reboot both routes and simulate power/interruption in disposable guest snapshots. Validate SELinux, portal activation, networking and audio before wider testing. |
+| Main patch | Native Git binary diff, including file modes and reversible deletion of the old EFI blobs. Check, apply and reverse against a clean copy of the supplied main archive, not the older Welcome branch. |
+| Boot policy | 24 isolated tests, including manager ↔ direct, preserved foreign boot order, kernel updates, stale dialogs, fallback, unobserved boots, unhealthy systems, cancellation and rollback. Firmware is simulated. |
+| Deployment | 18 isolated tests cover strict requests, replay/expiry, disk eligibility, complete zero scan, partition geometry, firmware drift, redaction, package identity, offline configuration and ordering. Disk and firmware commands are mocked. |
+| Session and media | 11 tests covering launcher/display boundaries, live-only assets and account, package policy, fixture staging, failed host, checksum utilities and media ordering. |
+| Build contracts | 10 tests for invalid profiles, extra partitions, DNF arguments, deterministic staged tar payload, ownership, stale inputs, XDG validation and systemd unit parsing in a disposable root with fixture programs. |
+| Existing Welcome staging | 4 tests. Total **67 passing offline checks** in this environment. Bash syntax and CI YAML were checked separately. The printed QEMU plan is not a boot. |
+| Native build and boot | **Not verified.** This environment lacks Cargo/rustc, Flutter/Dart, GTK4 and libadwaita development files, Fedora RPM/DNF5, the live media toolchain and QEMU/OVMF. The native target stopped at missing Cargo. No installable RPM, ISO, actual guest login, graphics, disk deployment or boot timing is claimed. |
 
-See [the build and test runbook](STRATA-SETUP.md) for the commands. The next
-useful result is a real display and input test in the disposable UEFI guest,
-not a larger mocked-test count.
+### What still has to happen
+
+1. Build on Fedora 45, retain and review Cargo.lock, resolve the signed Fedora
+   package set and run the native Rust and Flutter tests. Inspect actual RPM
+   ownership, ELF requirements and the effective kernel-install layout.
+2. Boot in a fresh file-backed OVMF guest, exercise keyboard and pointer,
+   verify a painted GTK installer and Welcome, close/reopen, use Settings,
+   Files, portals and terminal. Check SELinux enforcing and audio/network
+   separately. A process or successful display handshake alone is insufficient.
+3. Install twice into different new guest disks. Verify persistent files,
+   Btrfs mounts, enrolled EFI paths, and both route trials including failed
+   starts, discard, keep, restart interruption and a real kernel update.
+   Snapshot disk and firmware together before fault testing.
+4. Before any hardware release, close the [roadmap gates](ROADMAP.md):
+   standalone input, signed media/updates and Secure Boot, real storage
+   authorization and recovery, encryption and supported hardware. Do not
+   remove the VM fence to simulate completion.

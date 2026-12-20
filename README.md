@@ -1,29 +1,38 @@
 # GOFR 45 · Strata
 
-A **development build** of a conventional, writable Fedora remix. The intended
-live desktop is fullscreen **Strata Shell** with a custom GTK4/libadwaita/Relm4
-installer already open. Closing it leaves the desktop running. Reopen it from
-Activities or Welcome. On the installed system Welcome offers a reversible
-RustyUKI startup trial instead of an install button.
+A writable Fedora 45 workstation for x86-64 UEFI. One development profile,
+two roots, one Strata session. DNF owns the installed system. There is no
+immutable deployment or image-based update service.
 
-**This is not a tested release ISO.** The installer can only target a new,
-explicitly labelled QEMU disk. The supplied Strata alpha requires a Wayland
-host for functional input: Weston DRM kiosk handles the seat behind Strata.
-There is no GNOME Shell, GDM, Xorg or Xwayland session in this profile.
+**This is source for a disposable QEMU guest, not a tested release ISO.**
+Installation is gated to a single, explicitly tagged, zero-filled virtual
+disk. Do not use physical drives, passthrough, reusable firmware or production data.
+
+| Where you are | What starts | What persists |
+| --- | --- | --- |
+| Live ISO | Strata Shell and the Yaru-styled GTK4/libadwaita/Relm4 installer. Close it to explore; reopen it from Activities or Welcome. | Temporary overlay only, until you explicitly confirm installation. |
+| Installed guest | Text login via greetd, then the same Strata Shell and the Flutter Welcome tour. | Writable Btrfs `@` and `@home`, normal RPM database, no live user or installer. |
+| Later logins | Welcome only until finished, or when a RustyUKI trial needs attention. | Default systemd-boot until a verified one-time trial is explicitly kept. Direct UKI is optional. |
+
+Strata runs fullscreen on Weston DRM kiosk because the supplied Strata
+alpha lacks a complete standalone input/seat path. Weston is the host
+compositor, not a substitute desktop. GOFR does not start GNOME Shell,
+GNOME Session, GDM, Xorg or Xwayland. Native GNOME applications including
 Nautilus, Text Editor, Calculator, Loupe, Papers and Ptyxis are intentional.
-GTK dependencies can still include X client libraries.
+Toolkit dependencies may include X client libraries.
 
-- [Build, try and recover](docs/STRATA-SETUP.md)
-- [Roadmap, release gates and upstream issues](docs/ROADMAP.md)
-- [Source audit, exact inputs, test matrix and release blockers](docs/STRATA-REPORT.md)
-- [Welcome and first-login behavior](src/welcome-flutter/README.md)
+```sh
+make plan     # inspect the reviewed profile
+make test     # isolated policy and packaging tests; no VM or disk access
+make doctor   # report what's missing; does not install anything
+```
 
-Run `make test` for the isolated policy suite. Build applications and RPMs as
-a normal user, then compose `make strata-root` and `make iso` only inside a
-disposable Fedora 45 builder. Never test the disk helper on a host.
+- [Build, boot, install and recover](docs/STRATA-SETUP.md)
+- [Build, session and transaction boundaries](docs/ARCHITECTURE.md)
+- [Main-branch refactor report and verification limits](docs/STRATA-REPORT.md)
+- [Roadmap and upstream issues](docs/ROADMAP.md)
+- [Welcome sources and redistribution terms](src/welcome-flutter/UPSTREAM.md)
 
-The old multi-profile "netinstall" image was an EFI smoke fixture. Its
-`/init` printed a message and powered off. It is now `make smoke-iso`,
-not the default ISO or a publishable installer. The old [README](docs/legacy/README.md)
-and Workstation workflows are retained as historical context, not current
-instructions. No release is published by this branch.
+The obsolete banner-only ISO, Workstation/Sway kickstarts, vendored boot
+blobs, release scripts and old GTK selector are no longer alternate build
+paths. They remain in Git history at `6bfb0006`. No target publishes a release.

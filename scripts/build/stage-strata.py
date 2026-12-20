@@ -38,6 +38,10 @@ def stage(destination, bundle, installer):
         target = parent / "target"
         subprocess.run([sys.executable, "-I", str(WELCOME / "tool/stage.py"),
                         str(bundle), str(target)], check=True)
+        copy(ROOT / "profiles/strata.json", target / "usr/lib/gofr/strata.json")
+        copy(SETUP / "os-release.gofr", target / "etc/os-release.gofr")
+        copy(SETUP / "gofr-boot-observe.service",
+             target / "usr/lib/systemd/system/gofr-boot-observe.service")
         copy(SETUP / "boot.py", target / "usr/libexec/gofr-boot-choice", 0o755)
         copy(SETUP / "90-rustyuki.install", target / "etc/kernel/install.d/90-rustyuki.install", 0o755)
         policy = "io.github.glitchslayed.gofr.boot.policy"
@@ -50,7 +54,12 @@ def stage(destination, bundle, installer):
         (target / "etc/xdg/autostart/gofr-welcome-once.desktop").unlink()
         copy(SETUP / "session.py", target / "usr/libexec/gofr-strata-session", 0o755)
         copy(SETUP / "session.py", target / "usr/libexec/gofr-strata-ready", 0o755)
-        copy(SETUP / "greetd.toml", target / "etc/greetd/config.toml")
+        copy(SETUP / "greetd.toml", target / "etc/greetd/gofr.toml")
+        copy(SETUP / "50-gofr-greetd.conf",
+             target / "usr/lib/systemd/system/greetd.service.d/50-gofr.conf")
+        copy(SETUP / "90-gofr-kernel.conf", target / "usr/lib/kernel/install.conf.d/90-gofr.conf")
+        copy(SETUP / "60-gofr-shell.sh", target / "etc/profile.d/60-gofr-shell.sh")
+        copy(ROOT / "LICENSE", target / "usr/share/licenses/gofr-strata-system/LICENSE")
         copy(SETUP / "strata.desktop", target / "usr/share/wayland-sessions/strata.desktop")
         copy(SETUP / "strata-mimeapps.list", target / "etc/xdg/strata-mimeapps.list")
         copy(SETUP / "strata-portal.service", target /
@@ -68,7 +77,7 @@ def stage(destination, bundle, installer):
         copy(SETUP / "live" / policy, live / PK / policy)
         copy(SETUP / "live/50-gofr-test-install.rules",
              live / "usr/share/polkit-1/rules.d/50-gofr-test-install.rules")
-        copy(SETUP / "live/greetd.toml", live / "etc/greetd/config.toml")
+        copy(SETUP / "live/greetd.toml", live / "etc/greetd/gofr.toml")
         for file in ("10-esp.conf", "20-root.conf"):
             copy(SETUP / "live/repart.d" / file, live / "usr/lib/gofr/repart.d" / file)
         parent.rename(destination)

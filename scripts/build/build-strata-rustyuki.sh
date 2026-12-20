@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 : "${RUSTYUKI_SRC:?Set RUSTYUKI_SRC to a local RustyUKI Git checkout}"
-pin=f63f10fc6a563fa927b000f54ae667c5d34486da
+pin="$(python3 -IB scripts/build/contract.py rustyuki)"
 [[ $EUID != 0 && ! -L out ]] || { echo 'Use an unprivileged build account' >&2; exit 2; }
 export GIT_NO_REPLACE_OBJECTS=1
 [[ $(git -C "$RUSTYUKI_SRC" rev-parse "$pin^{commit}") == "$pin" ]] || exit 2

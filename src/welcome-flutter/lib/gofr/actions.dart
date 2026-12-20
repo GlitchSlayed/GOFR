@@ -1,10 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import 'dart:convert';
 import 'dart:io';
 import 'package:gofr_welcome/gofr/boot.dart';
 
 /// This app never sets a login session, edits UEFI settings or starts a package transaction.
 class DesktopActions {
   BootClient get boot => const BootClient();
+
+  /// Local, read-only probes. Failure names are useful; no raw subprocess output
+  /// or per-user configuration is rendered or sent to another service.
+  Future<Map<String, bool>> checkSession() async {
+    final result = await Process.run('/usr/bin/gofr-check-session', const []);
+    if (result.exitCode != 0 && result.exitCode != 1) {
+      throw StateError('Session checks unavailable');
+    }
+    final data = jsonDecode(result.stdout as String) as Map<String, dynamic>;
+    if (data.isEmpty || data.values.any((v) => v is! bool)) {
+      throw const FormatException('Invalid session checks');
+    }
+    final checks = Map<String, bool>.from(data);
+    if (checks.values.every((v) => v) != (result.exitCode == 0)) {
+      throw const FormatException('Inconsistent session checks');
+    }
+    return checks;
+  }
 
   Future<void> openFiles() => _desktop('org.gnome.Nautilus');
   Future<void> openTerminal() => _desktop('org.gnome.Ptyxis');

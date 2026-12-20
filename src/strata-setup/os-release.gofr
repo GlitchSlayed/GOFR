@@ -1,0 +1,8 @@
+NAME="GOFR"
+PRETTY_NAME="GOFR 45 (Strata)"
+VERSION_ID=45
+ID=gofr
+ID_LIKE=fedora
+VARIANT="Strata"
+VARIANT_ID=strata
+HOME_URL="https://github.com/GlitchSlayed/GOFR"

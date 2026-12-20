@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] · Strata development profile
+
+- Replace the parallel legacy builds with one writable Fedora 45 profile,
+  separate prepared user artifacts from privileged VM composition, and record
+  source and package identities.
+- Package the installed Strata session and Flutter Welcome separately from the
+  temporary installer overlay. Keep Fedora's greetd configuration untouched.
+- Add a single-use installer review, measured read progress and explicit
+  recovery states. Gate RustyUKI promotion on the observed running boot.
+- Retire the old kickstarts, static EFI inputs, Python GTK selector and release
+  scripts. Earlier entries below describe historical builds, not current support.
+  See [the current report](docs/STRATA-REPORT.md) and [runbook](docs/STRATA-SETUP.md).
+
 ## [45.4] - 2026-11-10
 
 ### Added

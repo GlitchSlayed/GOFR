@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 mod client;
 
-use client::{LAYOUTS, LOCALES, Payload, Request, Target, ZONES};
+use client::{LAYOUTS, LOCALES, Payload, Request, Selection, Target, ZONES};
 use relm4::{adw, adw::prelude::*, gtk, ComponentParts, ComponentSender, RelmApp, SimpleComponent};
 use std::{cell::Cell, path::Path, rc::Rc, thread};
 
@@ -24,8 +24,10 @@ enum Msg {
     Back,
     Scan,
     Scanned(Result<Target, &'static str>),
-    Progress(&'static str),
-    Complete(Result<(), &'static str>),
+    Reviewed(Result<client::Review, &'static str>),
+    Edited,
+    Progress(client::Update),
+    Complete(Result<(), client::Failure>),
 }
 
 struct Fields {
@@ -43,6 +45,10 @@ impl Fields {
         (LOCALES[self.locale.selected() as usize], LAYOUTS[self.layout.selected() as usize],
          ZONES[self.zone.selected() as usize])
     }
+    fn selection<'a>(&self, drive: &'a Target, name: &'a str) -> Selection<'a> {
+        let (locale, layout, zone) = self.region();
+        Selection { token: &drive.token, serial: &drive.serial, name, locale, layout, zone }
+    }
     fn clear_password(&self) {
         self.password.set_text("");
         self.repeat.set_text("");
@@ -55,6 +61,10 @@ struct Wizard {
     fields: Fields,
     drive: Option<Target>,
     scanning: bool,
+    reviewing: bool,
+    review: Option<client::Review>,
+    fraction: Option<f64>,
+    retry: bool,
     message: &'static str,
     success: bool,
     locked: Rc<Cell<bool>>,
@@ -72,6 +82,8 @@ struct Ui {
     next: gtk::Button,
     back: gtk::Button,
     spinner: gtk::Spinner,
+    meter: gtk::ProgressBar,
+    guidance: gtk::Label,
     result: gtk::Label,
     result_icon: gtk::Image,
 }
@@ -198,7 +210,7 @@ fn setup(root: &adw::ApplicationWindow, sender: &ComponentSender<Wizard>,
     storage.append(&label("4 GiB · EFI system partition\nRemaining space · Writable Btrfs, / and /home\nNo disk encryption in this test build."));
 
     let account = pane(&stack, Page::Account, "Create your account",
-        "Your first user can administer this workstation. Use lowercase letters, numbers or underscores and a password of 12–128 characters without a colon.");
+        "The first account can administer GOFR. Start with a lowercase letter, then use lowercase letters, numbers or underscores (31 characters max). Use 12–128 printable password characters without a colon.");
     let identity = adw::PreferencesGroup::new();
     let name = adw::EntryRow::builder().title("Username").build();
     let password = adw::PasswordEntryRow::builder().title("Password").build();
@@ -207,6 +219,7 @@ fn setup(root: &adw::ApplicationWindow, sender: &ComponentSender<Wizard>,
     identity.add(&password);
     identity.add(&repeat);
     account.append(&identity);
+    account.append(&label("Review checks your destination, account name and the installation image. Your password stays in this window until you confirm."));
     if preview {
         account.append(&label("Use made-up test details, not a real password."));
     }
@@ -217,9 +230,12 @@ fn setup(root: &adw::ApplicationWindow, sender: &ComponentSender<Wizard>,
     summary.add_css_class("heading");
     review.append(&summary);
     let confirm = adw::EntryRow::builder().title("Type the drive serial to confirm").build();
+    let changed = sender.input_sender().clone();
+    confirm.connect_changed(move |_| { let _ = changed.send(Msg::Edited); });
     let verification = adw::PreferencesGroup::new();
     verification.add(&confirm);
     review.append(&verification);
+    review.append(&label("The review expires in 20 minutes. Go back to change a choice and review it again."));
 
     let installing = pane(&stack, Page::Installing, "Installing GOFR",
         "Keep the VM powered on and the live media attached until the installer finishes.");
@@ -227,6 +243,9 @@ fn setup(root: &adw::ApplicationWindow, sender: &ComponentSender<Wizard>,
     spinner.set_size_request(48, 48);
     spinner.set_halign(gtk::Align::Center);
     installing.append(&spinner);
+    let meter = gtk::ProgressBar::new();
+    meter.set_show_text(true);
+    installing.append(&meter);
 
     let finish = gtk::Box::new(gtk::Orientation::Vertical, 18);
     let result_icon = gtk::Image::new();
@@ -235,9 +254,12 @@ fn setup(root: &adw::ApplicationWindow, sender: &ComponentSender<Wizard>,
     result.add_css_class("title-2");
     finish.append(&result_icon);
     finish.append(&result);
+    let guidance = label("");
+    guidance.set_selectable(true);
+    finish.append(&guidance);
     stack.add_named(&finish, Some(Page::End.id()));
     (Ui { root: root.clone(), stack, scroll, drive, summary, notice, step,
-          scan, next, back, spinner, result, result_icon },
+          scan, next, back, spinner, meter, guidance, result, result_icon },
      Fields { locale, layout, zone, name, password, repeat, confirm })
 }
 
@@ -245,15 +267,38 @@ impl Wizard {
     fn scan(&mut self, sender: &ComponentSender<Self>) {
         if self.scanning { return; }
         self.scanning = true;
+        self.review = None;
         self.drive = None;
+        self.fraction = None;
+        self.retry = false;
+        self.fields.confirm.set_text("");
         self.message = "";
         let preview = self.preview;
         let out = sender.input_sender().clone();
         thread::spawn(move || { let _ = out.send(Msg::Scanned(client::probe(preview))); });
     }
 
-    fn start(&mut self, sender: &ComponentSender<Self>) {
+    fn prepare_review(&mut self, sender: &ComponentSender<Self>) {
         let Some(drive) = &self.drive else { return };
+        let name = self.fields.name.text();
+        let selection = self.fields.selection(drive, name.as_str());
+        let Ok(bytes) = serde_json::to_vec(&selection) else {
+            self.message = "Unable to prepare a review.";
+            return;
+        };
+        self.review = None;
+        self.reviewing = true;
+        self.message = "Checking the installation image, account and partition plan. No disk changes yet.";
+        self.fields.confirm.set_text("");
+        let preview = self.preview;
+        let out = sender.input_sender().clone();
+        thread::spawn(move || {
+            let _ = out.send(Msg::Reviewed(client::review(preview, bytes)));
+        });
+    }
+
+    fn start(&mut self, sender: &ComponentSender<Self>) {
+        let (Some(drive), Some(review)) = (&self.drive, &self.review) else { return };
         if self.fields.confirm.text().as_str() != drive.serial.as_str() {
             self.message = "Enter the exact serial displayed above.";
             return;
@@ -265,11 +310,10 @@ impl Wizard {
             self.message = "Preview complete. No installer service, disk or firmware was accessed.";
             return;
         }
-        let (locale, layout, zone) = self.fields.region();
         let name = self.fields.name.text();
         let secret = self.fields.password.text();
-        let req = Request { token: &drive.token, serial: &drive.serial, name: name.as_str(),
-                            secret: secret.as_str(), locale, layout, zone, consent: true };
+        let req = Request { selection: self.fields.selection(drive, name.as_str()),
+                            secret: secret.as_str(), ticket: &review.ticket, consent: true };
         let Ok(bytes) = serde_json::to_vec(&req) else {
             self.message = "Unable to prepare this request.";
             return;
@@ -277,6 +321,8 @@ impl Wizard {
         self.fields.clear_password();
         self.page = Page::Installing;
         self.locked.set(true);
+        self.review = None;
+        self.fraction = None;
         self.message = "Waiting for the installation service";
         let out = sender.input_sender().clone();
         thread::spawn(move || {
@@ -314,7 +360,8 @@ impl SimpleComponent for Wizard {
         let locked = Rc::new(Cell::new(false));
         let (mut widgets, fields) = setup(&root, &sender, preview, locked.clone());
         let model = Self { preview, page: Page::Hello, fields, drive: None,
-                           scanning: false, message: "", success: false, locked };
+                           scanning: false, reviewing: false, review: None, fraction: None,
+                           retry: false, message: "", success: false, locked };
         model.update_view(&mut widgets, sender);
         ComponentParts { model, widgets }
     }
@@ -330,7 +377,19 @@ impl SimpleComponent for Wizard {
                     Err(e) => self.message = e,
                 }
             }
-            Msg::Back if !self.scanning && self.page != Installing => {
+            Msg::Reviewed(result) if self.page == Account && self.reviewing => {
+                self.reviewing = false;
+                match result {
+                    Ok(data) => {
+                        self.review = Some(data);
+                        self.page = Review;
+                        self.message = "";
+                    }
+                    Err(error) => self.message = error,
+                }
+            }
+            Msg::Back if !self.scanning && !self.reviewing && self.page != Installing => {
+                self.review = None;
                 self.message = "";
                 self.fields.confirm.set_text("");
                 self.page = match self.page {
@@ -343,7 +402,7 @@ impl SimpleComponent for Wizard {
                     Review => Account, Installing => return,
                 };
             }
-            Msg::Next if !self.scanning => {
+            Msg::Next if !self.scanning && !self.reviewing && self.page != Installing => {
                 self.message = "";
                 match self.page {
                     Hello => self.page = Region,
@@ -355,22 +414,30 @@ impl SimpleComponent for Wizard {
                             self.message = "Check your username, password length and matching passwords.";
                             return;
                         }
-                        self.fields.confirm.set_text("");
-                        self.page = Review;
+                        self.prepare_review(&sender);
                     }
                     Review => self.start(&sender),
+                    End if self.retry => {
+                        self.page = Storage;
+                        self.scan(&sender);
+                    }
                     End => relm4::main_application().quit(),
                     _ => {}
                 }
             }
-            Msg::Progress(info) if self.page == Installing => self.message = info,
+            Msg::Progress(info) if self.page == Installing => {
+                self.message = info.label;
+                self.fraction = info.fraction;
+            }
             Msg::Complete(outcome) if self.page == Installing => {
                 self.success = outcome.is_ok();
+                self.retry = matches!(&outcome, Err(e) if !e.may_have_written);
+                self.fraction = None;
                 self.page = End;
                 self.locked.set(false);
                 self.message = match outcome {
                     Ok(()) => "Shut down the VM and eject the live ISO. Start the VM to sign in and choose your future boot route.",
-                    Err(e) => e,
+                    Err(e) => e.message,
                 };
             }
             _ => {}
@@ -388,7 +455,9 @@ impl SimpleComponent for Wizard {
         w.step.set_text(&format!("{}{}", if self.preview { "Preview  ·  " } else { "" }, title));
         w.next.set_label(match p {
             Hello => "Set up GOFR", Review if self.preview => "Finish preview",
-            Review => "Install on this drive", End => "Close", _ => "Continue",
+            Review => "Install on this drive", Account if self.reviewing => "Checking…",
+            Account => "Review installation", End if self.retry => "Check drive again",
+            End => "Close", _ => "Continue",
         });
         if p == Review && !self.preview {
             w.next.remove_css_class("suggested-action");
@@ -399,27 +468,51 @@ impl SimpleComponent for Wizard {
         }
         w.back.set_label(if p == Hello { "Try Strata" } else { "Back" });
         w.back.set_visible(!matches!(p, Installing | End));
-        w.back.set_sensitive(!self.scanning);
-        w.next.set_sensitive(!self.scanning && (p != Storage || self.drive.is_some()));
+        w.back.set_sensitive(!self.scanning && !self.reviewing);
+        w.stack.set_sensitive(!self.reviewing);
+        let confirmed = self.drive.as_ref().is_some_and(|d|
+            self.fields.confirm.text().as_str() == d.serial.as_str());
+        w.next.set_sensitive(!self.scanning && !self.reviewing
+            && (p != Storage || self.drive.is_some())
+            && (p != Review || (self.review.is_some() && confirmed)));
         w.next.set_visible(p != Installing);
         w.root.set_deletable(p != Installing);
         w.scan.set_sensitive(!self.scanning);
-        w.spinner.set_spinning(p == Installing);
+        w.spinner.set_visible(p == Installing && self.fraction.is_none());
+        w.spinner.set_spinning(p == Installing && self.fraction.is_none());
+        w.meter.set_visible(p == Installing && self.fraction.is_some());
+        if let Some(fraction) = self.fraction { w.meter.set_fraction(fraction); }
         w.notice.set_text(self.message);
         w.notice.set_visible(!self.message.is_empty());
         if let Some(disk) = &self.drive {
             w.drive.set_text(&disk.description());
             if p == Review {
                 let (locale, layout, zone) = self.fields.region();
-                w.summary.set_text(&format!("{}\n\nGOFR 45 · Strata Shell · DNF\n4 GiB EFI · Btrfs · Unencrypted\nsystemd-boot · RustyUKI\n\n{} · {} · {} · {}",
-                    disk.description(), self.fields.name.text(), locale, layout, zone));
+                if let Some(r) = &self.review {
+                    let state = if self.preview { "Sample plan" } else { "Image and partition plan checked" };
+                    w.summary.set_text(&format!(
+                        "{state}\n{}\n\n4 GiB EFI · remaining space Btrfs, / and /home\n\
+                         Unencrypted · writable Fedora 45 · DNF\n\
+                         {:.1} GiB before compression · Strata Shell\n\
+                         systemd-boot · RustyUKI · {}\n\n\
+                         Administrator: {}\n{} · {} · {}",
+                        disk.description(), r.unpacked as f64 / 1073741824.0, r.kernel,
+                        self.fields.name.text(), locale, layout, zone));
+                }
             }
         } else {
             w.drive.set_text(if self.scanning { "Checking drives…" } else { "No eligible destination" });
         }
         if p == End {
-            w.result.set_text(if !self.success { "Installation stopped. The disk may be partly written." }
+            w.result.set_text(if self.retry { "Installation stopped before writing" }
+                else if !self.success { "Installation stopped. The disk may be partly written." }
                 else if self.preview { "Preview finished" } else { "GOFR is installed" });
+            let guidance = if self.success { "" }
+                else if self.retry { "Review the destination again. You’ll need to re-enter your password." }
+                else { "Keep this session open. Do not boot the target or retry on the same virtual disk.\n\
+                        Check /run/gofr-deploy/last-install.json if available, then use a fresh VM disk and firmware variables." };
+            w.guidance.set_text(guidance);
+            w.guidance.set_visible(!guidance.is_empty());
             w.result_icon.set_icon_name(Some(if self.success { "emblem-ok-symbolic" } else { "dialog-warning-symbolic" }));
         }
         if w.stack.visible_child_name().as_deref() != Some(p.id()) {

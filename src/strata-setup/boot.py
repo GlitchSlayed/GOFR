@@ -3,7 +3,8 @@
 """Trial a managed GOFR route, then commit it only after a verified reboot.
 
 Installed root-owned as /usr/libexec/gofr-boot-choice. The public status verb
-reads only the backend and the small pending record; no ESP access is needed.
+uses the configured route, pending record and a root-owned per-boot observation.
+It never mounts the ESP or runs firmware tools as the desktop user.
 """
 import fcntl
 import hashlib
@@ -11,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import subprocess
 import sys
@@ -22,6 +24,7 @@ MANAGER = r"\EFI\systemd\systemd-bootx64.efi"
 CONFIG = Path("/etc/rustyuki/config.toml")
 STATE = Path("/var/lib/gofr-boot-choice")
 PENDING = STATE / "pending.json"
+OBSERVED = Path("/run/gofr-boot-observe/route.json")
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 EFI = Path("/sys/firmware/efi/efivars")
 ESP = Path("/efi")
@@ -259,7 +262,7 @@ def trial(target, new_kernel=None):
         # A wildcard could select the new image even if the user rejects it.
         if update:
             check((loader_default or loader_file_default()) == expected, "unpinned-default")
-    record = {"target": target, "identity": dict(running, kernel=version),
+    record = {"id": secrets.token_hex(16), "target": target, "identity": dict(running, kernel=version),
               "order": fw["order"], "boot": BOOT_ID.read_text().strip(),
               "entry": ids.get(target), "phase": "preparing", "update": update,
               "loader_default": loader_default}
@@ -310,7 +313,9 @@ def confirm():
     if target == SD:
         check(efi_value("LoaderEntrySelected") == "linux-" + identity["kernel"] + ".efi",
               "wrong-boot")
-    check(call("/usr/bin/systemctl", "is-system-running") == "running", "unhealthy")
+    check(efi_value("LoaderEntryOneShot") is None and efi_value("LoaderConfigTimeoutOneShot") is None,
+          "foreign-oneshot")
+    check(healthy(), "unhealthy")
     updated = data if record["update"] else replace_backend(data, target)
     check(efi_value("LoaderEntryDefault") == record["loader_default"], "changed")
     default = "linux-" + identity["kernel"] + ".efi"
@@ -349,50 +354,172 @@ def abandon():
     fw = firmware()
     check(fw["order"] == record["order"] and record["phase"] != "promoting", "check-recovery")
     check(efi_value("LoaderEntryDefault") == record["loader_default"], "check-recovery")
+    # Check all ownership BEFORE clearing any one-shot. Never cancel the next
+    # boot scheduled by another tool while a trial happened to be pending.
+    one = efi_value("LoaderEntryOneShot")
+    timeout = efi_value("LoaderConfigTimeoutOneShot")
+    if fw["once"] or one or timeout:
+        check(record["boot"] == BOOT_ID.read_text().strip(), "foreign-oneshot")
     if fw["once"]:
-        check(record["boot"] == BOOT_ID.read_text().strip() and
-              not (record["update"] and target == SD), "foreign-oneshot")
+        check(not (record["update"] and target == SD), "foreign-oneshot")
         ids = match_entries(fw, ident["guid"], ident["kernel"])
         check(ids.get(target) == fw["once"] and record["entry"] in (None, fw["once"]),
               "foreign-oneshot")
+    check(one is None or (target == SD and one == "linux-" + ident["kernel"] + ".efi"),
+          "foreign-oneshot")
+    check(timeout is None or (one and timeout == "3"), "foreign-oneshot")
+    check(firmware() == fw and efi_value("LoaderEntryOneShot") == one
+          and efi_value("LoaderConfigTimeoutOneShot") == timeout, "changed")
+    if fw["once"]:
         call(EFIBOOT, "--delete-bootnext")
-    if target == SD:
-        one = efi_value("LoaderEntryOneShot")
-        check(one in (None, "linux-" + ident["kernel"] + ".efi"), "foreign-oneshot")
-        if one:
-            call(BOOTCTL, "set-oneshot", "")
-            if efi_value("LoaderConfigTimeoutOneShot") == "3":
-                call(BOOTCTL, "set-timeout-oneshot", "")
-        check(efi_value("LoaderEntryOneShot") is None, "check-recovery")
-    check(firmware()["once"] is None, "check-recovery")
+    if one:
+        call(BOOTCTL, "set-oneshot", "")
+        if timeout:
+            call(BOOTCTL, "set-timeout-oneshot", "")
+    after = firmware()
+    check(efi_value("LoaderEntryOneShot") is None and efi_value("LoaderConfigTimeoutOneShot") is None
+          and after["once"] is None and after["order"] == record["order"], "check-recovery")
     clear()
     return "discarded"
+
+
+def fingerprint(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
+
+
+def running_kernel():
+    return os.uname().release
+
+
+def healthy():
+    try:
+        health = subprocess.run(["/usr/bin/systemctl", "is-system-running"], check=False, env=ENV,
+                                cwd="/", timeout=5, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True)
+        return health.returncode == 0 and health.stdout.strip() == "running"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def observe():
+    """Privileged read of current UEFI route, not an authorization to keep it."""
+    trusted(OBSERVED.parent, True)
+    data, identity = inspect()
+    fw = firmware()
+    ids = match_entries(fw, identity["guid"], identity["kernel"])
+    route = next((key for key, entry in ids.items() if entry == fw["current"]), None)
+    check(route is not None, "wrong-boot")
+    if route == SD:
+        check(efi_value("LoaderEntrySelected") == "linux-" + identity["kernel"] + ".efi",
+              "wrong-boot")
+    # No serial, device path, raw EFI values, EFI payloads or command line in /run.
+    record = {"boot": BOOT_ID.read_text().strip(), "route": route, "kernel": identity["kernel"],
+              "identity": fingerprint(identity), "entry": fw["current"],
+              "order": fingerprint(fw["order"]), "loader": fingerprint(efi_value("LoaderEntryDefault")),
+              "clean": fw["once"] is None and efi_value("LoaderEntryOneShot") is None
+                       and efi_value("LoaderConfigTimeoutOneShot") is None}
+    check(CONFIG.read_bytes() == data and firmware() == fw, "changed")
+    atomic(OBSERVED, (json.dumps(record, sort_keys=True) + "\n").encode())
+    return {"result": "observed"}
+
+
+def observation(boot):
+    try:
+        trusted(OBSERVED.parent, True)
+        trusted(OBSERVED)
+        seen = json.loads(OBSERVED.read_bytes())
+        check(seen["boot"] == boot and seen["kernel"] == running_kernel()
+              and seen["route"] in (DIRECT, SD), "not-ready")
+        return seen
+    except (OSError, TypeError, KeyError, ValueError, Refused):
+        return None
+
+
+def snapshot():
+    """The revision binds the user's dialog to one boot and one exact trial.
+
+    This is optimistic concurrency control, not permission. Mutation also
+    requires authorization, the transaction lock and live firmware rechecks.
+    """
+    trusted(CONFIG.parent, True)
+    trusted(CONFIG)
+    data = CONFIG.read_bytes()
+    boot = BOOT_ID.read_text().strip()
+    seen = observation(boot)
+    rec = read_pending() if PENDING.exists() else None
+    rev = fingerprint([hashlib.sha256(data).hexdigest(), boot, rec, seen])
+    return config(data), boot, seen, rec, rev
+
+
+def status():
+    current, boot, seen, rec, revision = snapshot()
+    active = seen["route"] if seen else None
+    out = {"backend": current, "active": active, "running_kernel": running_kernel(),
+           "revision": revision, "ready": False, "can_trial": False, "reason": None}
+    if rec is None:
+        if not seen:
+            out["reason"] = "unobserved"
+        elif active != current:
+            out["reason"] = "wrong-boot"
+        elif not healthy():
+            out["reason"] = "unhealthy"
+        else:
+            out["can_trial"] = True
+        return out
+    ident = rec["identity"]
+    out.update(pending=rec["target"], rebooted=rec["boot"] != boot, phase=rec["phase"],
+               kernel=ident["kernel"] if rec["update"] else None)
+    if rec["phase"] != "armed":
+        out["reason"] = "interrupted"
+    elif not out["rebooted"]:
+        out["reason"] = "restart-first"
+    elif not seen:
+        out["reason"] = "unobserved"
+    elif (active != rec["target"] or seen["entry"] != rec["entry"]
+          or seen["kernel"] != ident["kernel"]):
+        out["reason"] = "wrong-boot"
+    elif (seen["identity"] != fingerprint(ident) or seen["order"] != fingerprint(rec["order"])
+          or seen["loader"] != fingerprint(rec["loader_default"]) or not seen["clean"]
+          or digest(CONFIG) != ident["cfg"]):
+        out["reason"] = "changed"
+    elif not healthy():
+        out["reason"] = "unhealthy"
+    else:
+        out["ready"] = True
+    return out
 
 
 def main(args):
     check(not live(), "live")
     if args == ["status"]:
-        current = config(CONFIG.read_bytes())
-        result = {"backend": current}
-        if PENDING.exists():
-            rec = read_pending()
-            result.update(pending=rec["target"], rebooted=rec["boot"] != BOOT_ID.read_text().strip(),
-                          phase=rec["phase"], kernel=rec["identity"]["kernel"]
-                          if rec["update"] else None)
-        return result
+        return status()
     check(os.geteuid() == 0, "auth")
-    kernel_add = (len(args) == 2 and args[0] == "kernel-add" and "PKEXEC_UID" not in os.environ)
-    check(kernel_add or args in (["trial", DIRECT], ["trial", SD], ["confirm"], ["discard"]),
-          "invalid-verb")
+    internal = "PKEXEC_UID" not in os.environ
+    if args == ["observe"] and internal:
+        return observe()
+    kernel_add = len(args) == 2 and args[0] == "kernel-add" and internal
+    change = (len(args) == 3 and args[:2] in (["trial", DIRECT], ["trial", SD])) or (
+              len(args) == 2 and args[0] in ("confirm", "discard"))
+    check(kernel_add or (change and re.fullmatch(r"[a-f0-9]{64}", args[-1])), "invalid-verb")
     STATE.mkdir(mode=0o755, exist_ok=True)
     trusted(STATE, True)
     with (STATE / "lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused("busy") from None
         if kernel_add:
             return {"result": trial(config(CONFIG.read_bytes()), args[1])}
+        view = status()
+        check(secrets.compare_digest(view["revision"], args[-1]), "stale")
         if args[0] == "trial":
+            check(view["can_trial"], view["reason"] or "pending")
             return {"result": trial(args[1])}
-        return {"result": confirm() if args[0] == "confirm" else abandon()}
+        check("pending" in view, "stale")
+        if args[0] == "confirm":
+            check(view["ready"], view["reason"] or "not-ready")
+            return {"result": confirm()}
+        return {"result": abandon()}
 
 
 if __name__ == "__main__":

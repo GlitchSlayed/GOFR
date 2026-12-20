@@ -1,7 +1,7 @@
 name: GOFR Strata checks
 on:
   push:
-    branches: [main, gofr/strata-welcome]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -21,7 +21,7 @@ jobs:
       - name: Fedora build tools (no privileged container)
         run: |
           dnf5 install -y git cargo rust gcc gcc-c++ pkgconf-pkg-config make python3 \
-            gtk4-devel libadwaita-devel gtk3-devel clang cmake ninja-build unzip \
+            gtk4-devel libadwaita-devel gtk3-devel clang cmake ninja-build unzip rpm-build \
             xz zip tar glibc-langpack-en
       - uses: actions/checkout@v6
         with:
@@ -38,7 +38,9 @@ jobs:
       - name: Test the native apps and stage both layers
         run: |
           make test-strata-ui
-          make stage-strata
+          make stage
+          python3 -IB scripts/build/package-strata.py out/strata-layers/target out/system.tar.gz
+          tar -tzf out/system.tar.gz >/dev/null
       - name: Validate .desktop files
         run: |
           dnf5 install -y desktop-file-utils

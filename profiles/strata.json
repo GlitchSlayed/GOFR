@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "release": 45,
+  "architecture": "x86_64",
+  "variant": "strata",
+  "product": "GOFR 45",
+  "kernel": [
+    "kernel-core",
+    "kernel-modules",
+    "kernel-modules-extra"
+  ],
+  "repositories": [
+    "fedora",
+    "updates"
+  ],
+  "inputs": {
+    "strata_sha256": "a844ab0c6e13b62ff4b04b732f7490591419145cb49c1d39a1420d611f5d4365",
+    "rustyuki_commit": "f63f10fc6a563fa927b000f54ae667c5d34486da",
+    "flutter": "3.50.3"
+  },
+  "desktop": {
+    "session": "strata",
+    "backend": "weston-drm-kiosk",
+    "compositor": "/usr/bin/strata-shell",
+    "live": "/usr/bin/gofr-installer",
+    "installed": "/usr/bin/gofr-welcome"
+  },
+  "boot": {
+    "default": "systemd-boot",
+    "routes": [
+      "systemd-boot",
+      "direct"
+    ],
+    "esp": "/efi",
+    "one_shot": true
+  },
+  "storage": {
+    "policy": "blank-tagged-qemu",
+    "serial_prefix": "GOFR-TEST-",
+    "min_gib": 32,
+    "max_gib": 512,
+    "esp_gib": 4,
+    "root_min_gib": 24,
+    "headroom_gib": 6,
+    "root_subvol": "@",
+    "home_subvol": "@home",
+    "filesystem": "btrfs",
+    "encrypted": false
+  },
+  "region": {
+    "locales": [
+      "en_US.UTF-8",
+      "en_GB.UTF-8",
+      "de_DE.UTF-8",
+      "es_ES.UTF-8",
+      "fr_FR.UTF-8"
+    ],
+    "layouts": [
+      "us",
+      "gb",
+      "de",
+      "es",
+      "fr"
+    ],
+    "zones": [
+      "UTC",
+      "America/New_York",
+      "America/Chicago",
+      "America/Denver",
+      "America/Los_Angeles",
+      "Europe/London",
+      "Europe/Berlin",
+      "Europe/Paris",
+      "Europe/Madrid",
+      "Asia/Kolkata",
+      "Asia/Tokyo",
+      "Australia/Sydney"
+    ]
+  },
+  "packages": {
+    "base": [
+      "@core",
+      "fedora-release",
+      "linux-firmware",
+      "dnf5",
+      "systemd",
+      "systemd-pam",
+      "systemd-udev",
+      "util-linux",
+      "python3",
+      "shadow-utils",
+      "sudo",
+      "selinux-policy-targeted",
+      "policycoreutils",
+      "dbus-broker",
+      "dbus-daemon",
+      "dbus-tools",
+      "tzdata",
+      "glibc-langpack-en",
+      "glibc-langpack-de",
+      "glibc-langpack-fr",
+      "glibc-langpack-es",
+      "zram-generator-defaults"
+    ],
+    "boot": [
+      "systemd-boot-unsigned",
+      "systemd-ukify",
+      "dracut",
+      "dracut-live",
+      "efibootmgr",
+      "binutils",
+      "btrfs-progs",
+      "dosfstools",
+      "squashfs-tools"
+    ],
+    "seat": [
+      "greetd",
+      "greetd-selinux",
+      "weston",
+      "weston-libs",
+      "libseat",
+      "libinput",
+      "mate-polkit",
+      "polkit",
+      "wayland-utils",
+      "mesa-dri-drivers",
+      "mesa-vulkan-drivers",
+      "mesa-libEGL",
+      "libglvnd-glx",
+      "libglvnd-egl",
+      "libxkbcommon",
+      "xkeyboard-config"
+    ],
+    "desktop": [
+      "gtk3",
+      "gtk4",
+      "libadwaita",
+      "dconf",
+      "gsettings-desktop-schemas",
+      "adwaita-icon-theme",
+      "yaru-icon-theme",
+      "yaru-gtk3-theme",
+      "yaru-gtk4-theme",
+      "xdg-user-dirs",
+      "xdg-desktop-portal",
+      "xdg-desktop-portal-gtk",
+      "google-noto-sans-fonts",
+      "google-noto-color-emoji-fonts"
+    ],
+    "media": [
+      "NetworkManager",
+      "NetworkManager-wifi",
+      "wpa_supplicant",
+      "pipewire",
+      "pipewire-pulseaudio",
+      "wireplumber",
+      "alsa-sof-firmware"
+    ],
+    "apps": [
+      "nautilus",
+      "gvfs",
+      "gnome-text-editor",
+      "gnome-calculator",
+      "loupe",
+      "papers",
+      "ptyxis"
+    ],
+    "terminal": [
+      "zoxide",
+      "ripgrep",
+      "fd-find",
+      "bat",
+      "btop"
+    ]
+  },
+  "exclude": [
+    "gnome-shell*",
+    "gnome-session*",
+    "gdm",
+    "gdm-*",
+    "mutter",
+    "mutter-*",
+    "gnome-initial-setup",
+    "gnome-classic-session",
+    "xorg-x11-server-X*",
+    "xorg-x11-xinit",
+    "xwayland",
+    "xwayland-*",
+    "rpm-ostree",
+    "gofr-welcome",
+    "sway",
+    "plasma-workspace"
+  ]
+}

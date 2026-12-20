@@ -17,7 +17,8 @@ PLAN = {"serial": VALID["serial"], "path": "/dev/vda", "size": VALID["size"], "t
 REQ = {"name": "person", "secret": "never a real password", "locale": "en_US.UTF-8",
        "layout": "gb", "zone": "UTC", "token": PLAN["token"], "serial": PLAN["serial"],
        "consent": True}
-PROFILE = {"kernel": "6.18.1-200.fc45.x86_64", "session": "strata"}
+PROFILE = {"kernel": "6.18.1-200.fc45.x86_64", "session": "strata",
+           "boot_order": ["0001"], "unpacked_bytes": 6 * d.GIB}
 FS = "e1f25877-49e1-4fb1-aa71-f982b76836f5"
 GUID = "3fb077ee-17f5-4de6-a6a8-42856ed0d3d4"
 
@@ -30,7 +31,13 @@ class InstallTests(TestCase):
         self.calls = []
         self.events = []
         self.run = mock.Mock(side_effect=self.fake)
-        patcher = mock.patch.multiple(d, run=self.run, verify_blank=mock.Mock(), emit=lambda event, **kw: self.events.append(event))
+        self.messages = []
+        def collect(event, **kw):
+            self.events.append(event)
+            self.messages.append(dict(event=event, **kw))
+        patcher = mock.patch.multiple(d, run=self.run, RUNTIME=self.root,
+                                      TRACE=self.root / "trace", REVIEW=self.root / "review",
+                                      STAGE=None, WRITE_STARTED=False, RECORDING=False,                                       verify_blank=mock.Mock(), emit=collect)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -42,6 +49,8 @@ class InstallTests(TestCase):
         if args[0] == "chroot" and args[-1].endswith("chpasswd"):
             self.assertEqual(data, f"{REQ['name']}:{REQ['secret']}\n")
         if args == ("efibootmgr", "--verbose"):
+            if not any(c[:2] == ("efibootmgr", "--create") for c in self.calls):
+                return "BootOrder: 0001"
             return (f"BootOrder: 0009,0001\nBoot0009* GOFR systemd-boot\tHD(1,GPT,{GUID},"
                     r"0x80,0x1000)/File(\EFI\systemd\systemd-bootx64.efi)")
         return ""
@@ -114,14 +123,22 @@ class InstallTests(TestCase):
 
     def test_partition_geometry_and_filesystems(self):
         parts = [{"name": "/dev/vda1", "type": "part", "fstype": "vfat", "uuid": "ABCD-0123",
+                  "partlabel": "GOFR EFI", "size": 4*d.GIB, "parttype": d.ESP_TYPE,
                   "mountpoints": [None]},
                  {"name": "/dev/vda2", "type": "part", "fstype": "btrfs", "uuid": FS,
+                  "partlabel": "GOFR", "size": 43*d.GIB, "parttype": d.ROOT_TYPE,
                   "mountpoints": [None]}]
 
         def boot_report():
-            return json.dumps({"blockdevices": [{"name": "/dev/vda", "children": parts}]})
+            return json.dumps({"blockdevices": [{"name": "/dev/vda", "pttype": "gpt", "children": parts}]})
         self.run.side_effect = ["", boot_report(), GUID]
         self.assertEqual(d.check_partitions("/dev/vda"), ("ABCD-0123", FS, GUID))
+        for n, key, bad in [(0, "partlabel", "OTHER"), (0, "size", 3*d.GIB),
+                            (1, "parttype", d.ESP_TYPE), (1, "size", d.GIB)]:
+            with self.subTest(n=n, key=key), mock.patch.dict(parts[n], {key: bad}):
+                self.run.side_effect = ["", boot_report()]
+                with self.assertRaisesRegex(d.Stop, "partitions"):
+                    d.check_partitions("/dev/vda")
         parts[0]["mountpoints"] = ["/run/media"]
         self.run.side_effect = ["", boot_report()]
         with self.assertRaisesRegex(d.Stop, "partitions"):
@@ -136,7 +153,7 @@ class InstallTests(TestCase):
         for rel in ("etc/greetd", "usr/share/zoneinfo", "efi/loader", "run",
                     "efi/EFI/Linux", "efi/EFI/systemd", "efi/EFI/BOOT"):
             (root / rel).mkdir(parents=True, exist_ok=True)
-        (root / "etc/greetd/config.toml").write_bytes((SETUP / "greetd.toml").read_bytes())
+        (root / "etc/greetd/gofr.toml").write_bytes((SETUP / "greetd.toml").read_bytes())
         (root / "usr/share/zoneinfo/UTC").touch()
         kernel = root / "usr/lib/modules" / PROFILE["kernel"]
         kernel.mkdir(parents=True)
@@ -173,7 +190,7 @@ class InstallTests(TestCase):
         image.write_bytes(b"stale")
         with self.assertRaisesRegex(d.Stop, "uki"):
             d.write_target(self.root, REQ, PROFILE, "ABCD-0123", FS)
-        (self.root / "etc/greetd/config.toml").write_text("[initial_session]\n")
+        (self.root / "etc/greetd/gofr.toml").write_text("[initial_session]\n")
         with self.assertRaisesRegex(d.Stop, "live-leak"):
             d.write_target(self.root, REQ, PROFILE, "ABCD-0123", FS)
 
@@ -189,10 +206,11 @@ class InstallTests(TestCase):
                 mock.patch.object(d, "check_partitions", return_value=("ABCD-0123", FS, GUID)), \
                 mock.patch.object(Path, "rmdir"):
             d.deploy(REQ, PROFILE, PLAN)
-        self.assertIn("--dry-run=yes", self.calls[0])
-        self.assertIn("--dry-run=no", self.calls[1])
-        self.assertIn("--empty=require", self.calls[1])
-        self.assertIn("--discard=no", self.calls[1])
+        repart = [c for c in self.calls if c[0] == "systemd-repart"]
+        self.assertIn("--dry-run=yes", repart[0])
+        self.assertIn("--dry-run=no", repart[1])
+        self.assertIn("--empty=require", repart[1])
+        self.assertIn("--discard=no", repart[1])
         self.assertEqual(self.events[-1], "done")
         self.assertEqual(self.calls[-1], ("efibootmgr", "--verbose"))
 
@@ -200,3 +218,79 @@ class InstallTests(TestCase):
         with self.assertRaisesRegex(d.Stop, "invalid-verb"):
             d.main(["install", "/dev/sda"])
         self.run.assert_not_called()
+
+    def reviewed_request(self):
+        public = {k: REQ[k] for k in d.CHOICES}
+        with mock.patch.object(d, "verify_media"), mock.patch.object(d, "probe", return_value=PLAN):
+            d.review(public, PROFILE, PLAN)
+        self.assertEqual(self.events, ["reviewed"])
+        self.assertEqual(self.messages[0]["kernel"], PROFILE["kernel"])
+        self.assertEqual(self.messages[0]["unpacked"], PROFILE["unpacked_bytes"])
+        self.assertIn("--dry-run=yes", self.calls[0])
+        self.assertFalse(any("--create" in c or "--dry-run=no" in c for c in self.calls))
+        self.assertEqual(d.REVIEW.stat().st_mode & 0o777, 0o600)
+        for forbidden in ("person", "password", REQ["secret"], PLAN["serial"]):
+            self.assertNotIn(forbidden, d.REVIEW.read_text())
+        return dict(REQ, ticket=self.messages[0]["ticket"])
+
+    def test_review_is_read_only_secret_free_and_required_once(self):
+        with self.assertRaisesRegex(d.Stop, "invalid-input"):
+            d.review(REQ, PROFILE, PLAN)
+        self.run.assert_not_called()
+        req = self.reviewed_request()
+        accepted = req.copy()
+        d.consume_review(accepted, PLAN)
+        self.assertEqual(accepted, REQ)
+        self.assertFalse(d.REVIEW.exists())
+        with self.assertRaisesRegex(d.Stop, "new-review"):
+            d.consume_review(req, PLAN)
+
+    def test_change_or_expiry_requires_new_review(self):
+        req = self.reviewed_request()
+        for k, val in (("ticket", "a"*64), ("layout", "us"), ("name", "other_user"),
+                       ("zone", "Europe/Berlin"), ("locale", "en_GB.UTF-8")):
+            with self.subTest(key=k), self.assertRaisesRegex(d.Stop, "new-review"):
+                d.consume_review({**req, k: val}, PLAN)
+        now = d.time.monotonic()
+        with mock.patch.object(d.time, "monotonic", return_value=now + d.TTL + 1):
+            with self.assertRaisesRegex(d.Stop, "new-review"):
+                d.consume_review(req, PLAN)
+        self.assertFalse(d.WRITE_STARTED)
+
+    def test_no_duplicate_keys_and_bounded_input(self):
+        for bad in [b'{"name":"a","name":"b"}', b'{"k":{"k":1,"k":2}}', b"[]", b"",
+                    b"x"*4097, b"not JSON", b"\xff"]:
+            with self.assertRaisesRegex(d.Stop, "invalid-input"):
+                d.checked_json(bad)
+        self.assertEqual(d.checked_json(b'{"a":42}'), {"a": 42})
+
+    def test_measurements_are_monotonic_and_end_at_actual_size(self):
+        size = 9 * 1024 * 1024 + 1
+        d.verify_zeroes(io.BytesIO(bytes(size)), size, reporting=True)
+        counts = [p["completed"] for p in self.messages]
+        self.assertEqual(counts, sorted(set(counts)))
+        self.assertEqual(counts[-1], size)
+        self.assertTrue(all(p["total"] == size and p["part"] == "blank" for p in self.messages))
+
+    def test_failure_diagnostics_never_contain_input(self):
+        d.RECORDING = True
+        for step in d.PHASES:
+            d.phase(step)
+            if step != "done":
+                d.fail("backend")
+            trace = json.loads(d.TRACE.read_text())
+            self.assertEqual(trace, dict(schema=1, writes_started=step != "checking",
+                reason=None if step == "done" else "backend", complete=step == "done", stage=step))
+        self.assertEqual(d.TRACE.stat().st_mode & 0o777, 0o644)
+        self.assertNotIn(REQ["secret"], repr(self.messages))
+
+    def test_ambiguous_or_changed_firmware_prevents_writes(self):
+        for order in ("", "BootOrder: 0001\nBootNext: 0003", "BootOrder: 0001,0001",
+                      "BootOrder: 1", "BootOrder: 0001\nBootOrder: 0002"):
+            with self.assertRaisesRegex(d.Stop, "firmware"):
+                d.firmware_order(order)
+        with mock.patch.object(d, "verify_media"), mock.patch.object(d, "probe", return_value=PLAN):
+            with self.assertRaisesRegex(d.Stop, "firmware"):
+                d.deploy(REQ, dict(PROFILE, boot_order=["0002"]), PLAN)
+        self.assertFalse(d.WRITE_STARTED)
+        self.assertFalse(any("--dry-run=no" in c or "--create" in c for c in self.calls))

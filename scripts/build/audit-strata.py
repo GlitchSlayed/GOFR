@@ -11,13 +11,13 @@ import tomllib
 DENY = re.compile(
     r"(?:gdm|mutter|gnome-shell|gnome-session|gnome-initial-setup|gnome-classic-session|"
     r"xorg-x11-server(?:-Xorg|-Xwayland|-Xvfb|-Xephyr|-Xnest)|xwayland|"
-    r"xorg-x11-xinit|xinit|sway|plasma-workspace|gofr-welcome|rpm-ostree)(?:-|$)", re.I)
+    r"xorg-x11-xinit|xinit|sway|plasma-workspace|gofr-welcome|gofr-boot|gofr-release|gofr-rustyuki-integration|gofr-defaults|rpm-ostree)(?:-|$)", re.I)
 REQUIRED = {"nautilus", "gnome-text-editor", "gnome-calculator", "loupe", "papers", "ptyxis",
             "xdg-desktop-portal", "xdg-desktop-portal-gtk", "greetd", "NetworkManager",
-            "rustyuki", "strata-shell", "weston", "weston-libs", "dnf5", "gofr-boot", "gofr-rustyuki-integration"}
+            "rustyuki", "strata-shell", "weston", "weston-libs", "dnf5", "gofr-strata-system"}
 PROGRAMS = (
     "usr/bin/gofr-check-session", "usr/libexec/gofr-strata-session", "usr/libexec/gofr-strata-ready",
-    "usr/bin/strata-shell", "usr/bin/strata-settings", "usr/bin/weston",
+    "usr/bin/greetd", "usr/bin/strata-shell", "usr/bin/strata-settings", "usr/bin/weston",
     "usr/libexec/gofr-welcome/gofr-welcome", "usr/libexec/gofr-boot-choice",
     "usr/libexec/polkit-mate-authentication-agent-1", "usr/bin/agreety",
     "usr/bin/wayland-info", "usr/bin/pkexec", "usr/bin/bootctl", "usr/bin/ukify",
@@ -42,6 +42,18 @@ def validate_packages(pkgs):
 
 def validate(root, live, session):
     check(root != Path("/") and root.is_dir(), "Only audit an offline root")
+    profile = Path(__file__).resolve().parents[2] / "profiles/strata.json"
+    check((root / "usr/lib/gofr/strata.json").read_bytes() == profile.read_bytes(), "Profile mismatch")
+    check((root / "usr/lib/systemd/system/gofr-boot-observe.service").is_file(), "Missing boot observer")
+    setup = profile.parents[1] / "src/strata-setup"
+    for source, destination in (
+        ("50-gofr-greetd.conf", "usr/lib/systemd/system/greetd.service.d/50-gofr.conf"),
+        ("90-gofr-kernel.conf", "usr/lib/kernel/install.conf.d/90-gofr.conf"),
+        ("90-rustyuki.install", "etc/kernel/install.d/90-rustyuki.install"),
+        ("gofr-boot-observe.service", "usr/lib/systemd/system/gofr-boot-observe.service"),
+    ):
+        check((setup / source).read_bytes() == (root / destination).read_bytes(),
+              "Unexpected installed policy: " + destination)
     for file in PROGRAMS:
         p = root / file
         check(p.resolve().is_relative_to(root) and p.is_file() and os.access(p, os.X_OK),
@@ -65,7 +77,7 @@ def validate(root, live, session):
         check(os.path.lexists(root / file) == live, "Wrong layer: " + file)
     check(live == any(s.startswith("gofr-live:") for s in (root / "etc/passwd").read_text().splitlines()),
           "Wrong account layer")
-    login = tomllib.loads((root / "etc/greetd/config.toml").read_text())
+    login = tomllib.loads((root / "etc/greetd/gofr.toml").read_text())
     check(login["default_session"] == {"user": "greetd",
           "command": "/usr/bin/agreety --cmd /usr/libexec/gofr-strata-session"}, "Wrong login")
     check(("initial_session" in login) == live, "Autologin must exist only on live media")

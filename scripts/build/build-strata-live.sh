@@ -11,6 +11,7 @@ iso="$PWD/out/gofr-45-strata-live-x86_64.iso"
 fail() { echo "Strata media: $*" >&2; exit 2; }
 [[ $EUID == 0 && -f /etc/fedora-release && $(rpm -E %fedora) == 45 && $(uname -m) == x86_64 ]] && systemd-detect-virt --quiet --vm ||
     fail 'use a disposable Fedora build VM'
+python3 -IB scripts/build/prepare.py verify
 [[ ! -e $iso && ! -L $iso && ! -L $iso.sha256 && ! -L out && ! -L $source_root && ! -L $layers ]] || fail 'use a fresh output path'
 [[ -x $source_root$launcher && -x $source_root/usr/bin/strata-settings ]] ||
     fail 'missing the StrataShell RPM; no substitute shell'
@@ -18,8 +19,8 @@ fail() { echo "Strata media: $*" >&2; exit 2; }
     fail 'missing the GOFR session definition, not shipped by the supplied RPM'
 [[ -f $layers/target/usr/libexec/gofr-boot-choice && -x $layers/live/usr/bin/gofr-installer ]] ||
     fail 'stage the two app layers first'
-[[ ! -e $source_root/usr/bin/gofr-welcome && ! -e $source_root/etc/xdg/autostart/io.github.glitchslayed.gofr-welcome.desktop ]] ||
-    fail 'remove the legacy selector RPM from the source root'
+[[ -x $source_root/usr/bin/gofr-welcome && ! -e $source_root/etc/xdg/autostart/io.github.glitchslayed.gofr-welcome.desktop ]] ||
+    fail 'missing staged Welcome or conflicting autostart'
 [[ ! -e $source_root/usr/lib/gofr/live-system && ! -e $source_root/usr/libexec/gofr-deploy &&
    ! -e $source_root/ostree && ! -e $source_root/sysroot/ostree ]] || fail 'need a clean traditional root'
 [[ ! -s $source_root/etc/machine-id && ! -s $source_root/etc/fstab ]] || fail 'use a freshly composed target'
@@ -45,8 +46,10 @@ tree="$work/root"
 disc="$work/disc"
 mkdir -p "$tree" "$disc/LiveOS" "$disc/GOFR" "$disc/images"
 rsync -aHAXx --numeric-ids "$source_root/" "$tree/"
-rsync -aHAX --chown=root:root "$layers/target/" "$tree/"
-install -Dm0644 src/strata-setup/config.toml "$tree/etc/rustyuki/config.toml"
+# All installed apps and policies belong to the one DNF-owned GOFR package.
+rpm --root "$tree" -q gofr-strata-system >/dev/null
+cmp profiles/strata.json "$tree/usr/lib/gofr/strata.json"
+cmp src/strata-setup/config.toml "$tree/etc/rustyuki/config.toml"
 mkdir -p "$tree/usr/lib/gofr"
 python3 scripts/build/audit-strata.py "$tree" --session "$session"
 # This target is captured BEFORE the live user, password policy, installer and
@@ -56,8 +59,9 @@ unpacked="$(du --apparent-size -sb "$tree" | cut -f1)"
 mksquashfs "$tree" "$disc/GOFR/target.sqfs" -noappend -comp zstd -no-progress
 sum="$(sha256sum "$disc/GOFR/target.sqfs" | cut -d' ' -f1)"
 rsync -aHAX --chown=root:root "$layers/live/" "$tree/"
-printf '{"sha256":"%s","unpacked_bytes":%s,"kernel":"%s","launcher":"%s","session":"%s"}\n' \
-     "$sum" "$unpacked" "$version" "$launcher" "$session" > "$tree/usr/lib/gofr/live-system"
+profile_sum="$(sha256sum profiles/strata.json | cut -d' ' -f1)"
+printf '{"schema":2,"profile_sha256":"%s","sha256":"%s","unpacked_bytes":%s,"kernel":"%s","launcher":"%s","session":"%s"}\n' \
+     "$profile_sum" "$sum" "$unpacked" "$version" "$launcher" "$session" > "$tree/usr/lib/gofr/live-system"
 # No reused/default password, no wheel or sudo. The VM helper has its own small policy.
 chroot "$tree" /usr/sbin/useradd --create-home --shell /bin/bash gofr-live
 printf 'gofr-live:%s\n' "$(openssl rand -hex 24)" | chroot "$tree" /usr/sbin/chpasswd

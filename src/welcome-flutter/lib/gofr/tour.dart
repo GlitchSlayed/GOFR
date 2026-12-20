@@ -47,6 +47,7 @@ class _TourState extends State<Tour> {
   int index = 0;
   bool busy = false;
   String? error;
+  Map<String, bool>? checks;
   final _scroll = ScrollController();
   final _title = FocusNode(debugLabel: 'Tour heading', skipTraversal: true);
 
@@ -72,6 +73,7 @@ class _TourState extends State<Tour> {
   }
 
   void move(int offset) {
+    if (busy) return;
     if (index + offset < 0) {
       Navigator.pop(context);
       return;
@@ -111,174 +113,224 @@ class _TourState extends State<Tour> {
         : _stops[index];
     final last = index == _stops.length - 1;
     final theme = Theme.of(context);
-    return WelcomeBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              controller: _scroll,
-              padding: const EdgeInsets.all(32),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'GOFR  /  ${index + 1} OF ${_stops.length}',
-                      style: theme.textTheme.labelMedium!.copyWith(
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    ExcludeSemantics(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (int i = 0; i < _stops.length; i++)
-                            AnimatedContainer(
-                              duration: MediaQuery.disableAnimationsOf(context)
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 180),
-                              margin: const EdgeInsets.symmetric(horizontal: 3),
-                              width: i == index ? 30 : 12,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: ice.withValues(
-                                  alpha: i <= index ? 1 : 0.24,
-                                ),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 30),
-                    Icon(stop.icon, size: 76, color: ice),
-                    const SizedBox(height: 24),
-                    Semantics(
-                      header: true,
-                      liveRegion: true,
-                      child: Focus(
-                        focusNode: _title,
-                        child: Text(
-                          stop.title,
-                          style: theme.textTheme.headlineMedium,
-                          textAlign: TextAlign.center,
+    return PopScope(
+      canPop: !busy,
+      child: WelcomeBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                controller: _scroll,
+                padding: const EdgeInsets.all(32),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'GOFR  /  ${index + 1} OF ${_stops.length}',
+                        style: theme.textTheme.labelMedium!.copyWith(
+                          letterSpacing: 1.5,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      stop.body,
-                      style: theme.textTheme.bodyLarge!.copyWith(height: 1.5),
-                      textAlign: TextAlign.center,
-                    ),
-                    if (index == 0) ...[
-                      const SizedBox(height: 30),
-                      const _KeyHint(),
-                      const SizedBox(height: 20),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 10,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: busy ? null : () => perform(
-                              widget.actions.openFiles,
-                              'Files could not open. Check that Nautilus is installed.',
-                            ),
-                            icon: const Icon(Icons.folder_outlined),
-                            label: const Text('Open Files'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: busy ? null : () => perform(
-                              widget.actions.openTerminal,
-                              'Terminal could not open. Check that Ptyxis is installed.',
-                            ),
-                            icon: const Icon(Icons.terminal),
-                            label: const Text('Open Terminal'),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (index == 1) ...[
-                      const SizedBox(height: 24),
-                      OutlinedButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () => perform(
-                                widget.actions.openSettings,
-                                'Strata Settings could not start. You can continue the tour.',
+                      const SizedBox(height: 14),
+                      ExcludeSemantics(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (int i = 0; i < _stops.length; i++)
+                              AnimatedContainer(
+                                duration: MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 180),
+                                margin: const EdgeInsets.symmetric(horizontal: 3),
+                                width: i == index ? 30 : 12,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: ice.withValues(
+                                    alpha: i <= index ? 1 : 0.24,
+                                  ),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
                               ),
-                        icon: const Icon(Icons.tune),
-                        label: const Text('Open Strata Settings'),
+                          ],
+                        ),
                       ),
-                    ],
-                    if (index == 2) ...[
+                      const SizedBox(height: 30),
+                      Icon(stop.icon, size: 76, color: ice),
                       const SizedBox(height: 24),
-                      if (widget.live)
+                      Semantics(
+                        header: true,
+                        liveRegion: true,
+                        child: Focus(
+                          focusNode: _title,
+                          child: Text(
+                            stop.title,
+                            style: theme.textTheme.headlineMedium,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        stop.body,
+                        style: theme.textTheme.bodyLarge!.copyWith(height: 1.5),
+                        textAlign: TextAlign.center,
+                      ),
+                      if (index == 0) ...[
+                        const SizedBox(height: 30),
+                        const _KeyHint(),
+                        const SizedBox(height: 20),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 10,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: busy ? null : () => perform(
+                                widget.actions.openFiles,
+                                'Files could not open. Check that Nautilus is installed.',
+                              ),
+                              icon: const Icon(Icons.folder_outlined),
+                              label: const Text('Open Files'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: busy ? null : () => perform(
+                                widget.actions.openTerminal,
+                                'Terminal could not open. Check that Ptyxis is installed.',
+                              ),
+                              icon: const Icon(Icons.terminal),
+                              label: const Text('Open Terminal'),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (index == 1) ...[
+                        const SizedBox(height: 24),
                         OutlinedButton.icon(
                           onPressed: busy
                               ? null
                               : () => perform(
-                                  widget.actions.openInstaller,
-                                  'Could not open Install GOFR. Try again from Activities.',
+                                  widget.actions.openSettings,
+                                  'Strata Settings could not start. You can continue the tour.',
                                 ),
-                          icon: const Icon(Icons.install_desktop),
-                          label: const Text('Open Install GOFR'),
-                        )
-                      else
-                        BootPicker(widget.actions.boot),
-                    ],
-                    if (error != null)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          error!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: theme.colorScheme.error),
+                          icon: const Icon(Icons.tune),
+                          label: const Text('Open Strata Settings'),
                         ),
-                      ),
-                  ],
+                      ],
+                      if (index == 2) ...[
+                        const SizedBox(height: 24),
+                        if (widget.live)
+                          OutlinedButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () => perform(
+                                    widget.actions.openInstaller,
+                                    'Could not open Install GOFR. Try again from Activities.',
+                                  ),
+                            icon: const Icon(Icons.install_desktop),
+                            label: const Text('Open Install GOFR'),
+                          )
+                        else
+                          BootPicker(
+                            widget.actions.boot,
+                            onChanging: (changing) {
+                              if (mounted) setState(() => busy = changing);
+                            },
+                          ),
+                      ],
+                      if (index == 3) ...[
+                        const SizedBox(height: 20),
+                        OutlinedButton.icon(
+                          onPressed: busy ? null : () => perform(() async {
+                            setState(() => checks = null);
+                            final result = await widget.actions.checkSession();
+                            if (mounted) setState(() => checks = result);
+                          }, 'Session checks are unavailable. Try gofr-check-session in Terminal.'),
+                          icon: const Icon(Icons.check_circle_outline),
+                          label: Text(busy ? 'Checking…' : 'Check this session'),
+                        ),
+                        const SizedBox(height: 10),
+                        if (checks == null)
+                          const Text('Local checks only. No settings change or report is uploaded.',
+                              textAlign: TextAlign.center)
+                        else
+                          _SessionReport(checks!),
+                      ],
+                      if (error != null)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            error!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              runSpacing: 8,
-              spacing: 8,
-              children: [
-                TextButton(
-                  onPressed: busy ? null : () => move(-1),
-                  child: const Text('Back'),
-                ),
-                FilledButton(
-                  onPressed: busy
-                      ? null
-                      : () {
-                          if (last) {
-                            perform(
-                              widget.onFinish,
-                              'Couldn’t finish the tour. Retry or close the window to exit.',
-                            );
-                          } else {
-                            move(1);
-                          }
-                        },
-                  child: Text(
-                    last ? (error == null ? 'Finish' : 'Retry') : 'Continue',
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                runSpacing: 8,
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: busy ? null : () => move(-1),
+                    child: const Text('Back'),
                   ),
-                ),
-              ],
+                  FilledButton(
+                    onPressed: busy
+                        ? null
+                        : () {
+                            if (last) {
+                              perform(
+                                widget.onFinish,
+                                'Couldn’t finish the tour. Retry or close the window to exit.',
+                              );
+                            } else {
+                              move(1);
+                            }
+                          },
+                    child: Text(
+                      last ? (error == null ? 'Finish' : 'Retry') : 'Continue',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SessionReport extends StatelessWidget {
+  const _SessionReport(this.checks);
+  final Map<String, bool> checks;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = checks.entries.where((e) => !e.value).map((e) => e.key).toList();
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        children: [
+          Text('${checks.length - failed.length} of ${checks.length} session checks passed',
+              textAlign: TextAlign.center),
+          for (final name in failed)
+            Text('Check: $name', textAlign: TextAlign.center),
+          if (failed.isNotEmpty)
+            const Text('Open Terminal and run gofr-check-session for the full list.',
+                textAlign: TextAlign.center),
+        ],
       ),
     );
   }

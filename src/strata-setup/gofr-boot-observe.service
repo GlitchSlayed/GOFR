@@ -1,0 +1,22 @@
+[Unit]
+Description=Record the boot route for Strata Welcome (read-only)
+ConditionPathExists=!/usr/lib/gofr/live-system
+ConditionPathExists=/sys/firmware/efi/efivars
+After=local-fs.target
+RequiresMountsFor=/efi
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/gofr-boot-choice observe
+RuntimeDirectory=gofr-boot-observe
+RuntimeDirectoryMode=0755
+RemainAfterExit=yes
+TimeoutStartSec=30
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadOnlyPaths=/sys/firmware/efi/efivars
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

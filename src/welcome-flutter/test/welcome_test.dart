@@ -18,6 +18,13 @@ class NoHost extends DesktopActions {
   @override
   BootClient get boot => _ReadOnlyBoot();
 
+  int sessionChecks = 0;
+  @override
+  Future<Map<String, bool>> checkSession() async {
+    sessionChecks++;
+    return {'Wayland session': true, 'User bus': false};
+  }
+
   int attempts = 0;
   final apps = <String>[];
   @override
@@ -51,6 +58,23 @@ class PreviewHost extends NoHost {
 }
 
 void main() {
+  testWidgets('session checks are opt-in and show failed probes', (t) async {
+    final host = NoHost();
+    await t.pumpWidget(GofrWelcome(actions: host, onFinish: () async {}));
+    await t.pumpAndSettle();
+    for (final text in ['Start tour', 'Continue', 'Continue', 'Continue']) {
+      await t.tap(find.text(text));
+      await t.pumpAndSettle();
+    }
+    expect(host.sessionChecks, 0);
+    await t.ensureVisible(find.text('Check this session'));
+    await t.tap(find.text('Check this session'));
+    await t.pumpAndSettle();
+    expect(host.sessionChecks, 1);
+    expect(find.text('1 of 2 session checks passed'), findsOneWidget);
+    expect(find.text('Check: User bus'), findsOneWidget);
+  });
+
   testWidgets('native apps open on demand only', (t) async {
     final host = NoHost();
     await t.pumpWidget(GofrWelcome(actions: host, onFinish: () async {}));

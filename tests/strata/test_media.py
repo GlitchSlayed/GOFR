@@ -199,7 +199,7 @@ class Layers(TestCase):
 
     def test_media_captures_target_before_live_only_operations(self):
         src = (ROOT / "scripts/build/build-strata-live.sh").read_text()
-        order = [src.index(s) for s in ('"$layers/target/"', 'mksquashfs "$tree" "$disc/GOFR/target.sqfs"',
+        order = [src.index(s) for s in ('rpm --root "$tree" -q gofr-strata-system', 'mksquashfs "$tree" "$disc/GOFR/target.sqfs"',
                  '"$layers/live/"', "/usr/sbin/useradd", 'mksquashfs "$tree" "$disc/LiveOS/squashfs.img"',
                  '"$tree/usr/bin/rustyuki" --config', 'objcopy --dump-section', "xorriso -as mkisofs")]
         self.assertEqual(order, sorted(order))

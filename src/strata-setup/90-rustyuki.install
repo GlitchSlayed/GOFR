@@ -8,6 +8,11 @@ version="${2:-}"
 [[ $version =~ ^[a-zA-Z0-9][a-zA-Z0-9._+~-]{0,126}$ ]] || exit 1
 case "${1:-}" in
     add)
+        if [[ ${KERNEL_INSTALL_LAYOUT:-} != gofr || ${KERNEL_INSTALL_INITRD_GENERATOR:-} != rustyuki ||
+              ${KERNEL_INSTALL_UKI_GENERATOR:-} != rustyuki ]]; then
+            echo 'GOFR: kernel-install profile changed. Refusing to change the boot route.' >&2
+            exit 1
+        fi
         pending=/var/lib/uki-build/pending-failures
         mkdir -p "$pending"
         if /usr/libexec/gofr-boot-choice kernel-add "$version"; then

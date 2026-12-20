@@ -14,6 +14,11 @@ with a link back to the installer. See
 
 - Press **Super** to find apps in Activities. The tour also covers shortcuts,
   startup, backups and where to find Welcome again.
+- Startup reports the configured and observed route separately. The helper
+  rejects stale dialogs; neither a reboot nor a click on a route is enough
+  to keep it. Use **Refresh startup status** after services settle.
+- **Check this session** runs read-only local probes on request. Nothing is
+  sent off the device.
 - **Open Strata Settings** is optional. It starts only the installed
   `/usr/bin/strata-settings` on request. If unavailable, continue without it.
 - Welcome supports keyboard traversal, reduced motion, high contrast, scaled
@@ -59,10 +64,9 @@ under fullscreen Strata, not GNOME Shell or an X server.
 `~/.local/state/gofr/welcome-45.complete`). Closing early leaves it unset.
 A failed write offers a retry. Manual launches never write this marker.
 
-This branch keeps the new app separate from the old RPM’s GTK boot selector.
-Do **not** ship both under the same executable name. The image integration must
-replace the old selector, test login and Settings in a real Strata session,
-and supply matching GPL source and notices before distributing binaries.
+The GOFR installed-layer package owns this app. The old selector is retired.
+Test login and Settings in a real Strata session and provide matching GPL
+source and notices before distributing binaries.
 A passing widget test does not validate native display, input or boot support.
 
 See [UPSTREAM.md](UPSTREAM.md), the [file-level import manifest](upstream.json)

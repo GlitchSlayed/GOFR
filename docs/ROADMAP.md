@@ -1,9 +1,8 @@
 # GOFR 45 Strata roadmap
 
-**Current status: development source, not a boot-tested release.** The exact
-integration patch applied cleanly and all 45 offline checks passed. Native
-builds, a graphical live boot, disk deployment, and boot recovery have not
-been verified by those checks. The unsigned test profile is for a disposable
+**Current status: development source, not a boot-tested release.** See the
+[refactor report](STRATA-REPORT.md) for current evidence. Native builds,
+a graphical live boot, disk deployment, and boot recovery are open gates. The unsigned test profile is for a disposable
 file-backed UEFI QEMU guest, never a real disk.
 
 The goal is a writable Fedora system managed by DNF, with Strata as its

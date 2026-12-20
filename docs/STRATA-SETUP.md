@@ -1,47 +1,40 @@
-# Building and testing GOFR Strata
+# Build and test GOFR Strata
 
-See the [GOFR roadmap](ROADMAP.md) for the open release gates and upstream issues.
+Use two guests: an isolated, disposable Fedora 45 x86-64 **builder**, and
+the separate file-backed UEFI **test guest**. No raw devices. The test guest
+has Secure Boot disabled and unencrypted storage. See the [roadmap](ROADMAP.md)
+and [report](STRATA-REPORT.md) before attempting a release.
 
-The goal is a temporary test desktop, then an ordinary DNF-managed installation.
-This profile deliberately targets an unsigned, isolated x86-64 UEFI QEMU guest.
-It is not a USB installer, a Secure Boot solution, or a safe way to repurpose a
-real disk. Do not pass physical devices into the guest. See [the audit](STRATA-REPORT.md)
-for what has and has not run.
+## Review the patch
 
-## Inputs
-
-Use the GOFR Git root at `e5c0cb470fbbe3a5105682f9416edbae4e5be988` or a
-fresh extraction of the corresponding archive. Keep a clean copy. Apply the
-single outer patch **from that root**:
+The expected source archive is GOFR main at
+`6bfb0006da1dd3975ae11e41d5663b97c3893035`. Apply to a clean checkout of
+that revision. The patch includes the removal of obsolete build paths and
+embedded EFI binaries. Do not apply the old Welcome-branch patch first.
 
 ```sh
-git apply --check --whitespace=error-all /path/to/GOFR-Strata-Welcome-live-installer.patch
-git apply --whitespace=error-all /path/to/GOFR-Strata-Welcome-live-installer.patch
+git status --short
+git rev-parse HEAD
+git apply --check --index GOFR-main-Strata-refactor.patch
+git apply --index GOFR-main-Strata-refactor.patch
+git diff --cached --check
+git diff --cached --stat
+make plan
 make test
 ```
 
-The patch contains no precompiled RPM or alternate Shell. Provide:
+No local commits are required to test it. To back out the patch while its
+staged changes remain unmodified, first run
+`git apply --reverse --check --index GOFR-main-Strata-refactor.patch`,
+then use the same command without `--check`. If the check fails, do not
+force it or discard your own changes.
 
-- The actual `strata-shell-0.1.0-alpha.1-fc45.x86_64.rpm`. The default expected
-  digest in the builder is the one audited in the report. That RPM is enough;
-  the full Strata source is only necessary for modifying the compositor.
-- A local Git checkout of [RustyUKI](https://github.com/GlitchSlayed/RustyUKI)
-  containing commit `f63f10fc6a563fa927b000f54ae667c5d34486da`. The build exports
-  that exact commit, vendors its locked Cargo dependencies and rebuilds the
-  package with a scoped digest correction. The original checkout is never
-  edited. Do not substitute the uncorrected release RPM.
-- A clean, disposable Fedora 45 x86-64 build VM with working signed Fedora repos,
-  SELinux and xattrs, a local filesystem, at least 8 GiB RAM and ample space
-  (allow 60 GiB for tooling, temporary roots and compressed images). Avoid a
-  shared host directory. Building is intentionally split from deploying.
-- Stable Rust with Cargo and the Flutter **3.50.3** Linux SDK on PATH. The
-  Flutter Linux archive hash is pinned in the verification workflow. The new
-  installer has no generated Cargo.lock in this source-only patch: review
-  and retain the first resolved lock before distributing a release.
+## Inputs
 
-Install the build tools **inside the disposable builder only**. This starting
-list is not a verified Fedora transaction; a missing package must stop the
-build, not trigger a desktop or kernel substitution.
+Use a dedicated local filesystem, SELinux and xattrs, at least 8 GiB of RAM
+and generous free space (plan for 60 GiB or more). Use stock signed Fedora
+45 repositories; don't mix in Workstation, Cloud Base or third-party kernel
+overrides. These packages are a starting list, not a verified DNF resolution:
 
 ```sh
 sudo dnf5 install git make gcc gcc-c++ python3 rust cargo rpm-build systemd-rpm-macros \
@@ -51,46 +44,48 @@ sudo dnf5 install git make gcc gcc-c++ python3 rust cargo rpm-build systemd-rpm-
   squashfs-tools xorriso policycoreutils openssl
 ```
 
-## Build steps
+Use the Linux Flutter SDK **3.50.3** on PATH. The CI workflow checks the
+SDK archive digest. Supply the reviewed [Strata Shell](https://github.com/GlitchSlayed/Strata-Shell)
+RPM and a local [RustyUKI](https://github.com/GlitchSlayed/RustyUKI) Git
+checkout containing `f63f10fc6a563fa927b000f54ae667c5d34486da`.
+The RPM is checked against `profiles/strata.json`. Do not set an arbitrary
+hash in the environment. Review any input change as a source change.
 
-As an unprivileged build user with a clean `out/` directory:
+## Build
+
+From a fresh checkout with no prepared output, as a normal build user:
 
 ```sh
+umask 022
 export STRATA_RPM=/absolute/path/to/strata-shell-0.1.0-alpha.1-fc45.x86_64.rpm
 export RUSTYUKI_SRC=/absolute/path/to/RustyUKI
-make test
-make test-strata-ui
-make stage-strata
-make strata-rpms
-make strata-rustyuki
+make doctor
+make prepare
+make verify-prepared
 (cd out/strata-rustyuki && sha256sum -c SHA256SUMS)
-export RUSTYUKI_RPM="$(realpath out/strata-rustyuki/rustyuki-0.2.0-2.gofr1*.x86_64.rpm)"
-export RUSTYUKI_SHA256="$(sha256sum < "$RUSTYUKI_RPM" | cut -d' ' -f1)"
+(cd out/strata-system && sha256sum -c SHA256SUMS)
 ```
 
-That last digest ties the compose to the locally reviewed build, not an
-independent signature. Keep the source RPM, release logs and checksums together.
-The image builder verifies the package capability and checks the actual EFI
-files; giving a different RPM a matching filename is insufficient.
+`doctor` also lists the optional test system's QEMU and OVMF tools; they need
+not live on the builder. `prepare` runs the offline suite, native and widget
+tests, stages both app layers, produces local developer RPMs and records source
+and output fingerprints. The installer has no reviewed Cargo.lock yet. The
+first Cargo test resolves it; the release build uses `--locked` and the receipt
+includes it. Review and keep the resolved lock before any distribution.
+The Flutter lock is enforced. A source or file mode change after preparation
+invalidates the receipt. Do not reuse an output directory or reseal stale files.
 
-Then **inside that same disposable builder**:
+Only inside the same dedicated disposable builder:
 
 ```sh
-sudo --preserve-env=STRATA_RPM,RUSTYUKI_RPM,RUSTYUKI_SHA256 make strata-root
-sudo make iso
+sudo --preserve-env=STRATA_RPM make compose
 (cd out && sha256sum -c gofr-45-strata-live-x86_64.iso.sha256)
 ```
 
-The default baseline is the distribution Fedora kernel, not Fedora Cloud Base
-and not a fallback selected after a failed CachyOS install. To test the original
-kernel preference, configure a trusted, signed CachyOS repository in the
-**builder** first, then use `sudo --preserve-env=STRATA_RPM,RUSTYUKI_RPM,RUSTYUKI_SHA256 make strata-root STRATA_KERNEL=cachyos`
-in a fresh build. There must be exactly one kernel tree with its vmlinuz.
-RPM repo files installed by the release package cannot supply the first
-transaction by themselves. Record `out/strata-packages.txt` and
-`out/strata-inputs.txt`. Rerun in a clean checkout or VM snapshot, not by
-merging over an old staged root. The restored legacy `make rpms` is not part
-of this path and may fetch different, unverified sibling packages.
+`make iso` is the same compose operation, not a second step. Keep
+`out/strata-packages.txt`, `out/strata-inputs.txt`, `out/strata-prepared.json`
+and the ISO checksum together. The receipt detects accidental mixing, not a
+malicious builder. There is no automatic upload or release.
 
 For design work, run `cargo run --manifest-path src/installer/Cargo.toml -- --preview`
 on a Wayland desktop. The preview uses sample data, never calls the
@@ -157,18 +152,26 @@ directory for a clean test; do not substitute an existing disk or backing file.
   dismissing setup leaves the test disk unchanged and temporary files vanish
   after a fresh live boot.
 - **Install:** a single 48 GiB blank virtio disk, serial `GOFR-TEST-01`, is
-  created by the launcher. Review and type that exact serial before installing.
+  created by the launcher. Check the selected region and administrator name. Choose Review installation;
+  the backend checks the payload and the proposed layout without writing the
+  drive. Type the exact serial within 20 minutes before installing.
   Choose a disposable test password. A complete read of the drive checks for
   nonzero data; this may take time. The VM must stay powered throughout.
-  A failed write can leave partial partitions. Use a fresh disposable VM.
+  A failed write can leave partial partitions. Preserve the redacted
+  `/run/gofr-deploy/last-install.json` if present before closing the session.
+  Use a fresh disposable VM and fresh firmware variables after any partial write.
 - **Installed:** use the text login prompt, not a GNOME greeter. Confirm
   `gofr-check-session`, `findmnt /`, `findmnt /home`, `findmnt /efi`,
   `rpm -q nautilus` and `dnf5 --version`. Confirm a file persists after
   reboot. Welcome should launch until Finish, then remain manually accessible.
-  An unresolved trial takes precedence over the completion marker.
+  An unresolved trial takes precedence over the completion marker. Run
+  **Check this session** at the Recovery stop and inspect any failed probes.
 - **Future starts:** use `gofr-welcome --boot`. Choose **Direct UKI**,
   review the one-time trial and authorize it. Restart the guest and inspect
   `bootctl status`, `sudo efibootmgr -v` and `systemctl is-system-running`.
+  The Startup page shows Default, Running, Trial and the kernel separately.
+  Use **Refresh startup status** after services settle. A different boot ID is
+  not enough: Keep must stay hidden after fallback or an unhealthy boot.
   Keep the route only after verifying the actual desktop. Repeat back to
   **systemd-boot**. Repeat with Discard, a failed trial, a changed image and
   an unrelated firmware entry. Keep the previous entry available.
@@ -188,7 +191,8 @@ during startup for its standard picker. Direct mode bypasses that picker;
 use the VM firmware menu for another OS or the retained manager.
 
 Inspect `/usr/libexec/gofr-boot-choice status`,
-`/var/lib/gofr-boot-choice/pending.json`, `/etc/rustyuki/config.toml`,
+`systemctl status gofr-boot-observe.service`,
+`/run/gofr-boot-observe/route.json`, `/var/lib/gofr-boot-choice/pending.json`, `/etc/rustyuki/config.toml`,
 `/var/lib/uki-build/pending-failures/`, `bootctl status` and
 `sudo efibootmgr -v` before intervening. A preparing record is not proof of
 a successful trial. Discard clears only an identified one-shot. If promotion

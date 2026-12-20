@@ -127,7 +127,9 @@ class TestTransaction(TestCase):
                    "entries": {"0001": manager(), "0002": "Windows", "0003": "Other"}}
         self.vars = {"LoaderEntrySelected": "linux-" + K + ".efi"}
         patcher = mock.patch.multiple(b, CONFIG=self.config, STATE=p, PENDING=p / "pending.json",
-                                      BOOT_ID=self.boot, ESP=p, firmware=lambda: deepcopy(self.fw),
+                                      BOOT_ID=self.boot, OBSERVED=p / "route.json", ESP=p,
+                                      running_kernel=lambda: self.kernel, healthy=lambda: self.health == "running",
+                                      firmware=lambda: deepcopy(self.fw),
                                       efi_value=self.vars.get, inspect=self.inspect, call=self.call,
                                       trusted=mock.Mock(), live=lambda: False,
                                       loader_file_default=lambda: "linux-" + K + ".efi")
@@ -189,7 +191,11 @@ class TestTransaction(TestCase):
         self.assertEqual(b.confirm(), "saved")
 
     def test_direct_and_back_preserve_other_operating_systems(self):
-        self.assertEqual(b.main(["status"]), {"backend": b.SD})
+        state = b.main(["status"])
+        self.assertEqual(state["backend"], b.SD)
+        self.assertIsNone(state["active"])
+        self.assertFalse(state["can_trial"])
+        self.assertEqual(state["reason"], "unobserved")
         self.assertFalse(self.calls)
         self.assertEqual(b.trial(b.DIRECT), "armed")
         self.assertEqual(b.main(["status"])["pending"], b.DIRECT)
@@ -307,3 +313,102 @@ class TestTransaction(TestCase):
             with self.assertRaisesRegex(b.Refused, "invalid-verb"):
                 b.main(["kernel-add", NEW])
         self.assertFalse(self.calls)
+
+    def test_status_projects_only_a_verified_matching_boot(self):
+        b.observe()
+        initial = b.main(["status"])
+        self.assertEqual(initial["active"], b.SD)
+        self.assertTrue(initial["can_trial"])
+        self.assertFalse(self.calls)
+        b.trial(b.DIRECT)
+        pending = b.status()
+        self.assertEqual(pending["reason"], "restart-first")
+        self.assertFalse(pending["ready"])
+        self.assertNotEqual(initial["revision"], pending["revision"])
+        self.restart()
+        self.assertEqual(b.status()["reason"], "unobserved")
+        b.observe()
+        self.assertNotIn(GUID, b.OBSERVED.read_text())
+        ready = b.main(["status"])
+        self.assertEqual(ready["active"], b.DIRECT)
+        self.assertEqual(ready["backend"], b.SD)
+        self.assertTrue(ready["ready"])
+        self.assertFalse(ready["can_trial"])
+        self.assertIsNone(ready["reason"])
+        self.assertEqual(self.calls[-1][3], "activate")
+        self.health = "degraded"
+        self.assertEqual(b.status()["reason"], "unhealthy")
+        self.assertFalse(b.status()["ready"])
+        self.health = "running"
+        self.config.write_bytes(CFG + b"\n")
+        self.assertEqual(b.status()["reason"], "changed")
+
+    def test_authorized_dialog_only_changes_the_reviewed_trial(self):
+        b.observe()
+        old = b.status()["revision"]
+        with mock.patch.object(os, "geteuid", return_value=0), mock.patch.dict(os.environ, PKEXEC_UID="1000"):
+            for argv in (["observe"], ["confirm"], ["trial", b.SD], ["discard", "old"]):
+                with self.assertRaisesRegex(b.Refused, "invalid-verb"):
+                    b.main(argv)
+            self.assertEqual(b.main(["trial", b.DIRECT, old]), {"result": "armed"})
+            with self.assertRaisesRegex(b.Refused, "stale"):
+                b.main(["discard", old])
+            rev = b.status()["revision"]
+            with self.assertRaisesRegex(b.Refused, "restart-first"):
+                b.main(["confirm", rev])
+            b.main(["discard", rev])
+            b.main(["trial", b.DIRECT, b.status()["revision"]])
+            with self.assertRaisesRegex(b.Refused, "stale"):
+                b.main(["discard", rev])
+            self.restart()
+            b.observe()
+            self.assertEqual(b.main(["confirm", b.status()["revision"]]), {"result": "saved"})
+            self.assertEqual(b.status()["backend"], b.DIRECT)
+
+    def test_observer_rejects_wrong_loader_and_detects_fallback(self):
+        self.vars["LoaderEntrySelected"] = "foreign.efi"
+        with self.assertRaisesRegex(b.Refused, "wrong-boot"):
+            b.observe()
+        self.assertFalse(b.OBSERVED.exists())
+        self.vars["LoaderEntrySelected"] = "linux-" + K + ".efi"
+        b.trial(b.DIRECT)
+        self.restart()
+        self.fw["current"] = "0001"
+        self.vars["LoaderEntrySelected"] = "linux-" + K + ".efi"
+        b.observe()
+        status = b.status()
+        self.assertEqual(status["reason"], "wrong-boot")
+        self.assertFalse(status["ready"])
+
+    def test_foreign_one_shot_never_cleared_or_promoted(self):
+        self.choose_direct()
+        b.trial(b.SD)
+        before = deepcopy(self.fw)
+        self.vars["LoaderEntryOneShot"] = "other.efi"
+        with self.assertRaisesRegex(b.Refused, "foreign-oneshot"):
+            b.abandon()
+        self.assertEqual(before, self.fw)
+        self.vars["LoaderEntryOneShot"] = "linux-" + K + ".efi"
+        self.restart()
+        self.vars["LoaderEntryOneShot"] = "other.efi"
+        with self.assertRaisesRegex(b.Refused, "foreign-oneshot"):
+            b.confirm()
+        self.assertEqual(self.vars["LoaderEntryOneShot"], "other.efi")
+
+    def test_kernel_trial_needs_exact_managed_image_and_clean_order(self):
+        b.trial(b.SD, NEW)
+        self.restart(NEW)
+        b.observe()
+        self.assertTrue(b.status()["ready"])
+        self.fw["order"] = ["0001", "0003", "0002"]
+        b.observe()
+        self.assertEqual(b.status()["reason"], "changed")
+        self.assertFalse(b.status()["ready"])
+
+    def test_interrupted_promotion_is_not_discardable(self):
+        b.trial(b.DIRECT)
+        b.journal(dict(b.read_pending(), phase="promoting"))
+        self.assertEqual(b.status()["reason"], "interrupted")
+        with self.assertRaisesRegex(b.Refused, "check-recovery"):
+            b.abandon()
+        self.assertTrue(b.PENDING.exists())
