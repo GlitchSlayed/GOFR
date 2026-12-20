@@ -39,6 +39,38 @@ jobs:
           cargo fetch --locked
           cargo build --release --frozen
           bash ../packaging/strata-rustyuki/verify-rustyuki.sh
+  regreet:
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Install Fedora build tools
+        run: |
+          dnf5 install -y git make python3 cargo rust gcc rpm-build systemd-rpm-macros \
+            shadow-utils util-linux tar gzip gtk4-devel glib2-devel pkgconf-pkg-config \
+            gstreamer1-devel pango-devel librsvg2-devel libseccomp-devel
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read reviewed greeter pin
+        id: source
+        run: echo "commit=$(python3 -IB scripts/build/contract.py regreet)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          repository: rharish101/ReGreet
+          ref: ${{ steps.source.outputs.commit }}
+          path: upstream-regreet
+          persist-credentials: false
+      - name: Build and check the local RPM as an unprivileged user
+        run: |
+          set -eu
+          useradd --create-home gofr-ci
+          work=$(mktemp -d)
+          cp -a profiles scripts packaging src upstream-regreet "$work/"
+          chown -R gofr-ci:gofr-ci "$work"
+          cd "$work"
+          runuser -u gofr-ci -- env REGREET_SRC="$work/upstream-regreet" ./scripts/build/build-gofr-regreet.sh
+          (cd out/gofr-regreet && sha256sum -c SHA256SUMS)
+          rpm -qpl out/gofr-regreet/*.x86_64.rpm | grep -Fx /usr/bin/regreet
   native:
     runs-on: ubuntu-24.04
     container: registry.fedoraproject.org/fedora:45

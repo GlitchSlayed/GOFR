@@ -1,6 +1,6 @@
 Name:           gofr-strata-system
 Version:        45.2.0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        GOFR's installed Strata session, Welcome and boot policy
 License:        MIT AND GPL-3.0-only
 URL:            https://github.com/GlitchSlayed/GOFR
@@ -13,6 +13,8 @@ Requires:       gofr-rustyuki-kernel-update = 1
 Requires:       strata-shell
 Requires:       greetd
 Requires:       weston
+Requires:       gofr-regreet = 0.5.0
+Requires:       swaylock
 Requires:       gtk3
 Requires:       libadwaita
 Requires:       polkit
@@ -47,12 +49,16 @@ cp -a layer/. %{buildroot}/
 %check
 test -x %{buildroot}/usr/libexec/gofr-welcome/gofr-welcome
 test -x %{buildroot}/usr/libexec/gofr-boot-choice
+test -x %{buildroot}/usr/libexec/gofr-graphical-greeter
 test ! -e %{buildroot}/usr/bin/gofr-installer
 test ! -e %{buildroot}/usr/libexec/gofr-deploy
 
 %files -f files.list
 
 %changelog
+* Sun Dec 20 2026 GOFR contributors <noreply@localhost> - 45.2.0-3
+- Stage graphical login with a separate session-lock helper.
+
 * Sun Dec 20 2026 GOFR contributors <noreply@localhost> - 45.2.0-2
 - Require guarded kernel trials and include the post-boot checks.
 

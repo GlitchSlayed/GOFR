@@ -2,5 +2,5 @@
 vt = 1
 
 [default_session]
-command = "/usr/bin/agreety --cmd /usr/libexec/gofr-strata-session"
+command = "/usr/libexec/gofr-graphical-greeter"
 user = "greetd"

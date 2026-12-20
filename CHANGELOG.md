@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   the Welcome trial journal. Reject an old live CLI before disk review.
 - Split builder and guest prerequisites, preserve per-boot serial output
   and check the OVMF pairing on restart. The Store remains optional.
+- Use ReGreet in a dedicated native Weston kiosk on installed boots while
+  Strata Auth is in development. Retain Fedora PAM and live autologin.
+  Include Fedora swaylock for Strata's existing manual lock action, with
+  guest validation still required.
 - Retire the old kickstarts, static EFI inputs, Python GTK selector and release
   scripts. Earlier entries below describe historical builds, not current support.
   See [the current report](docs/STRATA-REPORT.md) and [runbook](docs/STRATA-SETUP.md).

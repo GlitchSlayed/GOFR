@@ -40,7 +40,8 @@ def validate(p):
             "Only the Fedora guest kernel is reviewed")
     require(p["desktop"] == {"session": "strata", "backend": "weston-drm-kiosk",
                              "compositor": "/usr/bin/strata-shell", "live": "/usr/bin/gofr-installer",
-                             "installed": "/usr/bin/gofr-welcome"}, "Wrong session contract")
+                             "installed": "/usr/bin/gofr-welcome", "login": "regreet",
+                             "locker": "swaylock"}, "Wrong session contract")
     require(p["boot"] == {"default": "systemd-boot", "routes": ["systemd-boot", "direct"],
                           "esp": "/efi", "one_shot": True}, "Wrong boot contract")
     # Changing a number in JSON must never enable another drive class or shrink recovery space.
@@ -48,9 +49,10 @@ def validate(p):
                              "min_gib": 32, "max_gib": 512, "esp_gib": 4, "root_min_gib": 24,
                              "headroom_gib": 6, "root_subvol": "@", "home_subvol": "@home",
                              "filesystem": "btrfs", "encrypted": False}, "Wrong storage contract")
-    require(set(p["inputs"]) == {"strata_sha256", "rustyuki_commit", "flutter"}
+    require(set(p["inputs"]) == {"strata_sha256", "rustyuki_commit", "regreet_commit", "flutter"}
             and re.fullmatch(r"[a-f0-9]{64}", p["inputs"]["strata_sha256"])
             and re.fullmatch(r"[a-f0-9]{40}", p["inputs"]["rustyuki_commit"])
+            and re.fullmatch(r"[a-f0-9]{40}", p["inputs"]["regreet_commit"])
             and re.fullmatch(r"\d+\.\d+\.\d+", p["inputs"]["flutter"]), "Invalid input pin")
     region = p["region"]
     require(set(region) == {"locales", "layouts", "zones"}, "Unknown region setting")
@@ -66,7 +68,7 @@ def validate(p):
     packages = p["kernel"] + [name for group in p["packages"].values() for name in group]
     require(all(re.fullmatch(r"@core|[a-zA-Z0-9][a-zA-Z0-9+._-]*", name) for name in packages)
             and len(packages) == len(set(packages)), "Duplicate or invalid package")
-    require({"nautilus", "greetd", "weston", "dracut-live", "systemd-boot-unsigned", "dnf5",
+    require({"nautilus", "greetd", "weston", "swaylock", "dracut-live", "systemd-boot-unsigned", "dnf5",
              "systemd-ukify", "gtk4", "libadwaita", "efibootmgr", "btrfs-progs",
              "fedora-release", "selinux-policy-targeted", "xdg-desktop-portal-gtk",
              "polkit", "mate-polkit", "wayland-utils", "ptyxis"} <= set(packages),
@@ -97,6 +99,9 @@ def gate(p):
     spec = (ROOT / "packaging/strata-rustyuki/rustyuki.spec").read_text()
     require(("GOFR development build of " + p["inputs"]["rustyuki_commit"] + ".") in spec.splitlines(),
             "RPM and RustyUKI source pins disagree")
+    greeter = (ROOT / "packaging/gofr-regreet/gofr-regreet.spec").read_text()
+    require(("GOFR development build of " + p["inputs"]["regreet_commit"] + ".") in greeter.splitlines(),
+            "RPM and ReGreet source pins disagree")
     def partition(file):
         lines = (setup / "live/repart.d" / file).read_text().splitlines()
         require(lines[0] == "[Partition]", "Missing repart section")
@@ -117,14 +122,14 @@ def gate(p):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("check", "dnf", "plan", "rustyuki", "strata"))
+    parser.add_argument("action", choices=("check", "dnf", "plan", "rustyuki", "regreet", "strata"))
     args = parser.parse_args()
     p = read()
     gate(p)
     if args.action == "dnf":
         print(*dnf_args(p), sep="\n")
-    elif args.action in ("rustyuki", "strata"):
-        print(p["inputs"][args.action + ("_commit" if args.action == "rustyuki" else "_sha256")])
+    elif args.action in ("rustyuki", "regreet", "strata"):
+        print(p["inputs"][args.action + ("_sha256" if args.action == "strata" else "_commit")])
     elif args.action == "plan":
         print(json.dumps({"product": p["product"], "target": p["architecture"],
                           "inputs": p["inputs"], "desktop": p["desktop"], "storage": p["storage"],

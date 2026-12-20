@@ -40,6 +40,7 @@ rather than promoting the EFI smoke test or fixture tests to a release result.
 | Strata Shell | [Native DRM seat and physical input #36](https://github.com/GlitchSlayed/Strata-Shell/issues/36) | Replaces the temporary Weston host after real seat/hardware validation. |
 | Strata Shell | [Wayland session and portal packaging #37](https://github.com/GlitchSlayed/Strata-Shell/issues/37) | Supplies the session identity and portal activation now staged in GOFR. |
 | RustyUKI | [Standard UKI manifest digest #37](https://github.com/GlitchSlayed/RustyUKI/issues/37) | Integrated at [2850a300](https://github.com/GlitchSlayed/RustyUKI/commit/2850a3007e6a8cb328d459a3eec74052b55675bd); validate built RPM and guest manifests before release. |
+| Strata Auth | Shared-session login and lock | Replace interim ReGreet and Strata's separate locker only after real PAM/logind, input and failure-path tests. |
 | Strata Appstore | Optional after a reviewed RPM is available | Keep mutable DNF5 and offline setup independent of Store development. |
 | RustyUKI | [Existing boot and kernel-install roadmap #29](https://github.com/GlitchSlayed/RustyUKI/issues/29) | Reuse the upstream tracker for trial and package lifecycle work; GOFR #2 covers integration testing. |
 

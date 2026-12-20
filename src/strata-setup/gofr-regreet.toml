@@ -1,0 +1,17 @@
+skip_selection = false
+
+[appearance]
+greeting_msg = "Sign in to GOFR Strata"
+
+[GTK]
+theme_name = "Adwaita"
+application_prefer_dark_theme = true
+icon_theme_name = "Adwaita"
+cursor_theme_name = "Adwaita"
+
+[env]
+XDG_SESSION_TYPE = "wayland"
+
+[commands]
+# An additional guard if an X11 session is ever accidentally packaged.
+x11_prefix = ["/usr/bin/false"]

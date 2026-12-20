@@ -14,9 +14,11 @@ DENY = re.compile(
     r"xorg-x11-xinit|xinit|sway|plasma-workspace|gofr-welcome|gofr-boot|gofr-release|gofr-rustyuki-integration|gofr-defaults|rpm-ostree)(?:-|$)", re.I)
 REQUIRED = {"nautilus", "gnome-text-editor", "gnome-calculator", "loupe", "papers", "ptyxis",
             "xdg-desktop-portal", "xdg-desktop-portal-gtk", "greetd", "NetworkManager",
-            "rustyuki", "strata-shell", "weston", "weston-libs", "dnf5", "gofr-strata-system"}
+            "rustyuki", "strata-shell", "weston", "weston-libs", "dnf5", "gofr-strata-system",
+            "gofr-regreet", "swaylock", "greetd-selinux"}
 PROGRAMS = (
-    "usr/bin/gofr-check-session", "usr/libexec/gofr-strata-session", "usr/libexec/gofr-strata-ready",
+    "usr/libexec/gofr-graphical-greeter", "usr/libexec/gofr-regreet-client",
+    "usr/bin/regreet", "usr/bin/swaylock", "usr/bin/gofr-check-session", "usr/libexec/gofr-strata-session", "usr/libexec/gofr-strata-ready",
     "usr/bin/greetd", "usr/bin/strata-shell", "usr/bin/strata-settings", "usr/bin/weston",
     "usr/libexec/gofr-welcome/gofr-welcome", "usr/libexec/gofr-boot-choice",
     "usr/libexec/polkit-mate-authentication-agent-1", "usr/bin/agreety",
@@ -48,6 +50,10 @@ def validate(root, live, session):
     check((root / "usr/lib/systemd/system/gofr-boot-observe.service").is_file(), "Missing boot observer")
     setup = profile.parents[1] / "src/strata-setup"
     for source, destination in (
+        ("gofr-greeter.ini", "etc/greetd/gofr-greeter.ini"),
+        ("gofr-regreet.toml", "etc/greetd/gofr-regreet.toml"),
+        ("greeter.sh", "usr/libexec/gofr-graphical-greeter"),
+        ("regreet-client.sh", "usr/libexec/gofr-regreet-client"),
         ("50-gofr-greetd.conf", "usr/lib/systemd/system/greetd.service.d/50-gofr.conf"),
         ("90-gofr-kernel.conf", "usr/lib/kernel/install.conf.d/90-gofr.conf"),
         ("90-rustyuki.install", "etc/kernel/install.d/90-rustyuki.install"),
@@ -79,8 +85,11 @@ def validate(root, live, session):
     check(live == any(s.startswith("gofr-live:") for s in (root / "etc/passwd").read_text().splitlines()),
           "Wrong account layer")
     login = tomllib.loads((root / "etc/greetd/gofr.toml").read_text())
-    check(login["default_session"] == {"user": "greetd",
-          "command": "/usr/bin/agreety --cmd /usr/libexec/gofr-strata-session"}, "Wrong login")
+    command = ("/usr/bin/agreety --cmd /usr/libexec/gofr-strata-session" if live
+               else "/usr/libexec/gofr-graphical-greeter")
+    check(login["default_session"] == {"user": "greetd", "command": command}, "Wrong login")
+    check(all(any((root / folder / name).is_file() for folder in ("usr/lib/pam.d", "etc/pam.d"))
+              for name in ("greetd", "greetd-greeter", "swaylock")), "Missing Fedora PAM service")
     check(("initial_session" in login) == live, "Autologin must exist only on live media")
     if live:
         check(login["initial_session"] == {"user": "gofr-live", "command": "/usr/libexec/gofr-strata-session"},

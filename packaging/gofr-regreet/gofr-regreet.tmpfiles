@@ -1,0 +1,2 @@
+# ReGreet keeps its optional last-used login/session selection here; no secrets.
+d /var/lib/greetd/gofr-regreet 0700 greetd greetd -

@@ -16,6 +16,7 @@
   "inputs": {
     "strata_sha256": "a844ab0c6e13b62ff4b04b732f7490591419145cb49c1d39a1420d611f5d4365",
     "rustyuki_commit": "2850a3007e6a8cb328d459a3eec74052b55675bd",
+    "regreet_commit": "290e6f8d65b7034c5b63bc950a20bcf8277ebe5f",
     "flutter": "3.50.3"
   },
   "desktop": {
@@ -23,7 +24,9 @@
     "backend": "weston-drm-kiosk",
     "compositor": "/usr/bin/strata-shell",
     "live": "/usr/bin/gofr-installer",
-    "installed": "/usr/bin/gofr-welcome"
+    "installed": "/usr/bin/gofr-welcome",
+    "login": "regreet",
+    "locker": "swaylock"
   },
   "boot": {
     "default": "systemd-boot",
@@ -116,6 +119,7 @@
     "seat": [
       "greetd",
       "greetd-selinux",
+      "swaylock",
       "weston",
       "weston-libs",
       "libseat",

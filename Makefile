@@ -8,7 +8,7 @@ SHELL := /usr/bin/env bash
 help:
 	@echo 'GOFR 45 · Strata · writable Fedora · disposable x86_64 UEFI guest'
 	@echo '  plan              Inspect the exact profile (no changes)'
-	@echo '  doctor            Check builder tools, Shell digest and RustyUKI commit'
+	@echo '  doctor            Check builder tools, Shell RPM digest and local source pins'
 	@echo '  doctor-guest      Check only the machine that runs QEMU'
 	@echo '  test              Offline policy, integration and staging checks'
 	@echo '  test-strata-ui    Compile native tests and run Flutter widgets'
@@ -53,6 +53,7 @@ prepare:
 	$(MAKE) stage
 	./scripts/build/build-strata-rpms.sh
 	./scripts/build/build-strata-rustyuki.sh
+	./scripts/build/build-gofr-regreet.sh
 	python3 -IB scripts/build/prepare.py seal
 
 verify-prepared:

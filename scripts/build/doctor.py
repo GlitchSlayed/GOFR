@@ -55,9 +55,12 @@ def report():
             checks[f"{category}: {exe}"] = shutil.which(exe) is not None
     checks["RUSTYUKI_SRC contains " + pins["rustyuki_commit"]] = has_commit(
         Path(os.environ.get("RUSTYUKI_SRC", "")), pins["rustyuki_commit"])
+    checks["REGREET_SRC contains " + pins["regreet_commit"]] = has_commit(
+        Path(os.environ.get("REGREET_SRC", "")), pins["regreet_commit"])
     checks["STRATA_RPM SHA-256 " + pins["strata_sha256"]] = rpm_matches(
         Path(os.environ.get("STRATA_RPM", "")), pins["strata_sha256"])
-    for pkg in ("gtk4", "libadwaita-1", "gtk+-3.0"):
+    for pkg in ("gtk4 >= 4.16", "libadwaita-1", "gtk+-3.0", "gstreamer-1.0",
+                "librsvg-2.0", "libseccomp", "pango"):
         checks[pkg] = bool(shutil.which("pkg-config")) and subprocess.run(
             ["pkg-config", "--exists", pkg], capture_output=True).returncode == 0
     return checks

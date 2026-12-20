@@ -17,7 +17,7 @@ OUT = ROOT / "out"
 RECEIPT = OUT / "strata-prepared.json"
 INPUTS = ("profiles", "scripts/build", "src/installer", "src/strata-setup", "src/welcome-flutter",
           "packaging", "scripts/test", "LICENSE", "Makefile", "tests/strata")
-OUTPUTS = ("out/strata-layers", "out/strata-rustyuki", "out/strata-system")
+OUTPUTS = ("out/strata-layers", "out/strata-rustyuki", "out/strata-system", "out/gofr-regreet")
 
 
 def fingerprint(path):

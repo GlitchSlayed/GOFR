@@ -10,6 +10,7 @@ profiles/strata.json ── contract.py ── reviewed Fedora package arguments
            │                                        ├─ installed layer → GOFR RPM
            │                                        └─ live-only layer
            ├── RustyUKI commit → vendor + upstream contract tests → local RPM + SRPM
+           ├── ReGreet commit → vendored, frozen build → local RPM + SRPM
            └── supplied Strata Shell RPM digest
                               │
                  verified preparation receipt
@@ -40,7 +41,7 @@ build VM with no shared workspace or concurrent writers.
 
 **Compose, as root only inside that disposable Fedora VM.** Check the preparation
 record and the supplied RPM digest. Resolve stock Fedora packages and the two
-low-level local inputs first. The staged GOFR package is installed in a second
+boot, Strata Shell and ReGreet local RPMs first. The staged GOFR package is installed in a second
 local-only DNF transaction after the kernel scripts finish. This avoids running
 the installed kernel update policy in a half-built root. A separate greetd
 drop-in selects `/etc/greetd/gofr.toml`, leaving Fedora's `config.toml` and PAM
@@ -54,6 +55,29 @@ checks package names, the single session entry, the required executables,
 the profile and critical policies, and excludes login/host state. The second
 audit requires the live installer, active-local-user authorization and initial
 login. Both roots must contain Welcome.
+
+## Login and lock are separate
+
+On installed boots, greetd executes `gofr-graphical-greeter` as Fedora's
+unprivileged `greetd` account in its own PAM session. A dedicated Weston
+DRM kiosk has a private socket in that account's login runtime; it watches
+its only client and exits when ReGreet exits. ReGreet communicates with
+greetd's existing IPC; it cannot provide authorization to the installer or
+start Strata before login. The greeter's state directory is private. There
+are no GOFR PAM rules and no X11 login sessions.
+
+greetd starts the existing Strata session as the authenticated user. Its
+runtime dir, DRM host and Wayland socket are not reused from the greeter.
+The wrapper removes greeter IPC/display environment before starting any
+desktop client. On live media the existing initial session still starts
+Strata and the installer without any greeter.
+
+ReGreet never runs inside an authenticated session. Strata's existing lock
+action runs swaylock using a private ext-session-lock connection and Fedora
+PAM. GOFR merely installs that client and does not add automatic locking.
+If a live guest cannot prove exact input, scene masking and correct unlock
+across locker failure, treat lock as unverified and log out. Strata Auth can
+replace the login adapter and the native lock integration independently.
 
 ## Desktop session
 

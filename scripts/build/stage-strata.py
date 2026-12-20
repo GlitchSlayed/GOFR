@@ -54,6 +54,11 @@ def stage(destination, bundle, installer):
         (target / "etc/xdg/autostart/gofr-welcome-once.desktop").unlink()
         copy(SETUP / "session.py", target / "usr/libexec/gofr-strata-session", 0o755)
         copy(SETUP / "session.py", target / "usr/libexec/gofr-strata-ready", 0o755)
+        for src, dst in (("greeter.sh", "gofr-graphical-greeter"),
+                         ("regreet-client.sh", "gofr-regreet-client")):
+            copy(SETUP / src, target / "usr/libexec" / dst, 0o755)
+        for name in ("gofr-regreet.toml", "gofr-greeter.ini"):
+            copy(SETUP / name, target / "etc/greetd" / name)
         copy(SETUP / "greetd.toml", target / "etc/greetd/gofr.toml")
         copy(SETUP / "50-gofr-greetd.conf",
              target / "usr/lib/systemd/system/greetd.service.d/50-gofr.conf")

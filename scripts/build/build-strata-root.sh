@@ -24,11 +24,13 @@ for file in /usr/bin/strata-shell /usr/bin/strata-settings \
 done
 shopt -s nullglob
 rusty=("$PWD"/out/strata-rustyuki/rustyuki-0.2.0-3.gofr1*.x86_64.rpm)
+regreet=("$PWD"/out/gofr-regreet/gofr-regreet-0.5.0-*.x86_64.rpm)
 system=("$PWD"/out/strata-system/gofr-strata-system-45.2.0-*.x86_64.rpm)
-(( ${#rusty[@]} == 1 && ${#system[@]} == 1 )) || fail 'expected one audited local RPM per component'
+(( ${#rusty[@]} == 1 && ${#system[@]} == 1 && ${#regreet[@]} == 1 )) || fail 'expected one audited local RPM per component'
 [[ $(rpm -qp --qf '%{NAME}:%{VERSION}' "${rusty[0]}") == rustyuki:0.2.0 ]] || fail 'unexpected UKI package'
 rpm -qp --provides "${rusty[0]}" | grep -Fx 'gofr-rustyuki-sha256 = 1' >/dev/null || fail 'missing SHA-256 support'
 rpm -qp --provides "${rusty[0]}" | grep -Fx 'gofr-rustyuki-kernel-update = 1' >/dev/null || fail 'missing guarded kernel update'
+[[ $(rpm -qp --qf '%{NAME}:%{VERSION}' "${regreet[0]}") == gofr-regreet:0.5.0 ]] || fail 'unexpected local ReGreet package'
 [[ $(rpm -qp --qf '%{NAME}:%{VERSION}' "${system[0]}") == gofr-strata-system:45.2.0 ]] || fail 'unexpected system package'
 work="$(mktemp -d "$PWD/out/.new-installroot-XXXXXXXX")"
 root="$work/root"
@@ -40,7 +42,7 @@ python3 -IB scripts/build/contract.py dnf > "$work/dnf.args"
 mapfile -t args < "$work/dnf.args"
 dnf=(dnf5 "--installroot=$root" --use-host-config --releasever=45 -y
      --setopt=install_weak_deps=False --setopt=gpgcheck=1)
-"${dnf[@]}" "${args[@]}" "${rusty[0]}" "$STRATA_RPM"
+"${dnf[@]}" "${args[@]}" "${rusty[0]}" "${regreet[0]}" "$STRATA_RPM"
 # Kernel scripts must not activate firmware while composing. Only after the main
 # transaction finishes does DNF install the reviewed GOFR policy and UI.
 unlink "$root/etc/kernel/install.d/90-rustyuki.install"
@@ -68,7 +70,8 @@ python3 -IB scripts/build/audit-strata.py "$root" --session strata
 rpm --root "$root" -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | LC_ALL=C sort > "$work/packages"
 printf 'Strata Shell %s\n' "$strata_pin" > "$work/inputs"
 printf 'RustyUKI %s\n' "$(python3 -IB scripts/build/contract.py rustyuki)" >> "$work/inputs"
-sha256sum "${rusty[0]}" "${system[0]}" profiles/strata.json >> "$work/inputs"
+printf 'ReGreet %s\n' "$(python3 -IB scripts/build/contract.py regreet)" >> "$work/inputs"
+sha256sum "${rusty[0]}" "${system[0]}" "${regreet[0]}" profiles/strata.json >> "$work/inputs"
 mv -T "$work/packages" out/strata-packages.txt
 mv -T "$work/inputs" out/strata-inputs.txt
 mv -T "$root" out/strata-root

@@ -13,18 +13,18 @@ that revision. The patch includes the removal of obsolete build paths and
 embedded EFI binaries. Do not apply the old Welcome-branch patch first.
 
 **Choose one file.** The commands below use the cumulative main patch. If
-you have already applied `GOFR-main-Strata-refactor.patch` exactly, use
-`GOFR-Strata-refactor-to-RustyUKI.patch` instead in both the apply and
-reverse commands. The expected previous index tree (`git write-tree`) is
-`1c5603e64539fa6548bbc9a73d4ea2ce4905f338`. Do not apply the incremental
+you have already applied `GOFR-main-RustyUKI.patch` exactly, use
+`GOFR-RustyUKI-to-ReGreet.patch` instead in both the apply and reverse
+commands. The expected previous index tree (`git write-tree`) is
+`9b4bf48732124ce3dc00019a8c2db9ddc9153e0b`. Do not apply the incremental
 patch on top of the new cumulative one. Keep patch files outside the worktree
 or supply their full paths.
 
 ```sh
 git status --short
 git rev-parse HEAD
-git apply --check --index GOFR-main-RustyUKI.patch
-git apply --index GOFR-main-RustyUKI.patch
+git apply --check --index GOFR-main-ReGreet.patch
+git apply --index GOFR-main-ReGreet.patch
 git diff --cached --check
 git diff --cached --stat
 make plan
@@ -33,7 +33,7 @@ make test
 
 No local commits are required to test it. To back out the patch while its
 staged changes remain unmodified, first run
-`git apply --reverse --check --index GOFR-main-RustyUKI.patch`,
+`git apply --reverse --check --index GOFR-main-ReGreet.patch`,
 then use the same command without `--check`. If the check fails, do not
 force it or discard your own changes.
 
@@ -49,7 +49,8 @@ sudo dnf5 install git make gcc gcc-c++ python3 rust cargo rpm-build systemd-rpm-
   pkgconf-pkg-config gtk3-devel gtk4-devel libadwaita-devel clang cmake ninja-build \
   tar zip unzip xz curl binutils rsync diffutils desktop-file-utils \
   dracut dracut-live systemd-ukify systemd-boot-unsigned mtools dosfstools \
-  squashfs-tools xorriso policycoreutils openssl
+  squashfs-tools xorriso policycoreutils openssl \
+  gstreamer1-devel pango-devel librsvg2-devel libseccomp-devel
 ```
 
 Use the Linux Flutter SDK **3.50.3** on PATH. The CI workflow checks the
@@ -59,6 +60,12 @@ checkout containing `2850a3007e6a8cb328d459a3eec74052b55675bd`.
 The RPM is checked against `profiles/strata.json`. Do not set an arbitrary
 hash in the environment. Review any input change as a source change.
 
+Fedora provides greetd, Weston and swaylock. GOFR builds its own ReGreet
+RPM from the [upstream 0.5.0 commit](https://github.com/rharish101/ReGreet/commit/290e6f8d65b7034c5b63bc950a20bcf8277ebe5f),
+not an unofficial Fedora binary or another distro's package. Clone the
+official ReGreet repository locally with that commit available. ReGreet needs
+GTK 4.16 or newer. The installer still uses its own Yaru styling.
+
 ## Build
 
 From a fresh checkout with no prepared output, as a normal build user:
@@ -67,15 +74,17 @@ From a fresh checkout with no prepared output, as a normal build user:
 umask 022
 export STRATA_RPM=/absolute/path/to/strata-shell-0.1.0-alpha.1-fc45.x86_64.rpm
 export RUSTYUKI_SRC=/absolute/path/to/RustyUKI
+export REGREET_SRC=/absolute/path/to/ReGreet
 make doctor
 make prepare
 make verify-prepared
 (cd out/strata-rustyuki && sha256sum -c SHA256SUMS)
 (cd out/strata-system && sha256sum -c SHA256SUMS)
+(cd out/gofr-regreet && sha256sum -c SHA256SUMS)
 ```
 
-`make doctor` checks builder tools, the exact RPM digest and a local Git
-commit, without fetching or requiring QEMU. It is not a dependency solver.
+`make doctor` checks builder tools, the exact RPM digest and both local source
+commits, without fetching or requiring QEMU. It is not a dependency solver.
 `make doctor-guest` instead checks only the machine used to run the test VM.
 The first preparation needs upstream Cargo sources and Flutter dependencies.
 RustyUKI is archived from the pinned commit, vendored with its lockfile and
@@ -182,12 +191,25 @@ disk, firmware directory or backing chain.
   A failed write can leave partial partitions. Preserve the redacted
   `/run/gofr-deploy/last-install.json` if present before closing the session.
   Use a fresh disposable VM and fresh firmware variables after any partial write.
-- **Installed:** use the text login prompt, not a GNOME greeter. Confirm
+- **Installed:** ReGreet should appear on VT1 before Strata. Confirm that a
+  rejected login never opens the desktop, then sign in as the target user to
+  **GOFR Strata**. Verify the greeter exits before the user session acquires the
+  seat, no greeter IPC remains in the desktop environment, and logout returns
+  to ReGreet. Check `journalctl -b -u greetd` and SELinux audit logs on error.
+  Keep a working spare VT or snapshot for recovery; do not relax PAM,
+  device permissions or SELinux. Confirm
   `gofr-check-session`, `findmnt /`, `findmnt /home`, `findmnt /efi`,
   `rpm -q nautilus` and `dnf5 --version`. Confirm a file persists after
   reboot. Welcome should launch until Finish, then remain manually accessible.
   An unresolved trial takes precedence over the completion marker. Run
   **Check this session** at the Recovery stop and inspect any failed probes.
+- **Lock (experimental until tested):** use Strata's manual Lock action, not
+  ReGreet. A wrong password must not unlock. In a disposable guest, check that
+  an already confirmed lock remains opaque and takes no desktop input if
+  swaylock dies, then recovers to a new PAM-backed locker. Verify correct
+  unlock resumes the same desktop. Check keyboard/pointer focus, multi-output
+  transitions and the nested Wayland path with SELinux enforcing. If this
+  hasn't passed, sign out before leaving the guest.
 - **Future starts:** use `gofr-welcome --boot`. Choose **Direct UKI**,
   review the one-time trial and authorize it. Restart the guest and inspect
   `bootctl status`, `sudo efibootmgr -v` and `systemctl is-system-running`.

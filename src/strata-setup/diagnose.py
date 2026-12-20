@@ -83,6 +83,8 @@ def checks():
         "No installer leakage": live == (root / "usr/bin/gofr-installer").is_file(),
         "No deployment helper leakage": live == (root / "usr/libexec/gofr-deploy").is_file(),
         "Welcome": (root / "usr/bin/gofr-welcome").is_file(),
+        "No inherited greeter IPC": not os.getenv("GREETD_SOCK"),
+        "Strata locker binary present (not a lock test)": os.access("/usr/bin/swaylock", os.X_OK),
         "Mutable package manager (DNF5)": os.access("/usr/bin/dnf5", os.X_OK),
         "RustyUKI guarded updates": "--kernel-version" in
             (output("/usr/bin/rustyuki", "kernel-update", "--help") or ""),

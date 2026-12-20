@@ -47,7 +47,7 @@ def session_env(environment):
                XDG_SESSION_DESKTOP="Strata", XDG_SESSION_TYPE="wayland",
                GDK_BACKEND="wayland", QT_QPA_PLATFORM="wayland", LIBSEAT_BACKEND="logind",
                MOZ_ENABLE_WAYLAND="1", SDL_VIDEODRIVER="wayland", STRATA_GOFR_SESSION="1")
-    for key in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY"):
+    for key in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY", "GREETD_SOCK"):
         env.pop(key, None)
     keyboard = Path("/etc/gofr/keyboard")
     if keyboard.is_file():
@@ -180,7 +180,8 @@ def main():
     live = MARKER.is_file()
     if uid == 0 or live != ("gofr.live=1" in Path("/proc/cmdline").read_text().split()):
         return 1
-    if live != (pwd.getpwuid(uid).pw_name == "gofr-live"):
+    account = pwd.getpwuid(uid).pw_name
+    if account == "greetd" or live != (account == "gofr-live"):
         return 1
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
     if runtime != Path(f"/run/user/{uid}") or runtime.is_symlink() or runtime.stat().st_uid != uid:

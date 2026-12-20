@@ -130,6 +130,32 @@ connector selection, and test VT switches, suspend, keyboard layouts, touch,
 lock/unlock and unplug/replug. These need compositor work and real seat
 testing. No broad permissions on `/dev/input` or root compositor workaround.
 
+## Interim graphical login and lock
+
+The [Fedora 45 greetd package](https://packages.fedoraproject.org/pkgs/greetd/greetd/fedora-45.html)
+owns the service, `greetd` account and PAM services. The profile does not
+overwrite them or add an auth stack. No ReGreet package was found in the
+Fedora 45 catalog, so the build uses upstream
+[0.5.0 at 290e6f8](https://github.com/rharish101/ReGreet/commit/290e6f8d65b7034c5b63bc950a20bcf8277ebe5f)
+with Cargo's lockfile and a local RPM. The package limits enumeration to
+`/usr/share/wayland-sessions`; the audited image has only Strata there.
+A separate pre-login Weston kiosk runs it as greetd. Weston 15 has a
+[watched autolaunch section](https://github.com/wayland-mirror/weston/blob/15.0/man/weston.ini.man)
+to exit with the greeter and release KMS/input. The user session has new
+ownership and sockets. The live config bytes and installer authorization
+are unchanged.
+
+The uploaded Shell source at 2c5a7763 creates a private connection for its
+existing swaylock action. The exact RPM's executable also contains
+`swaylock`, `WAYLAND_SOCKET` and `ext_session_lock_manager_v1`. The
+matching source keeps the lock state after a confirmed locker disconnect
+and retries the helper; that is source evidence, not proof on a guest
+display. Include the stock [Fedora swaylock RPM](https://packages.fedoraproject.org/pkgs/swaylock/swaylock/fedora-45.html)
+with its native PAM service, not the Sway desktop. There is no automatic
+lock, custom overlay, or ReGreet-based unlocking in GOFR. Real login,
+seat teardown, logout, nested lock, locker failure and unlock still need
+interactive validation in an enforcing guest.
+
 ## WIP boundaries
 
 The builder verified the exact uploaded Shell RPM digest against the profile.
@@ -218,8 +244,9 @@ Storage is unencrypted and a failed install is not transactional.
 | Session and media | 11 tests covering launcher/display boundaries, live-only assets and account, package policy, fixture staging, failed host, checksum utilities and media ordering. |
 | Build contracts | 10 tests for invalid profiles, extra partitions, DNF arguments, deterministic staged tar payload, ownership, stale inputs, XDG validation and systemd unit parsing in a disposable root with fixture programs. |
 | Builder and guest readiness | 11 fixture tests: independent host checks, local commit and RPM identity, old CLI refusal, receipt validation, packaging gate and two launch paths. Cargo, RustyUKI and QEMU are test doubles here. |
-| Existing Welcome staging | 4 tests. Total **84 passing offline checks** in this environment. Bash syntax and CI YAML were checked separately. Both QEMU plans were inspected. The fixture restart is not a boot. |
-| Native build and boot | **Not verified.** This environment lacks Cargo/rustc, Flutter/Dart, GTK4 and libadwaita development files, Fedora RPM/DNF5, the live media toolchain and QEMU/OVMF. The native target stopped at missing Cargo. Git transport could not fetch a full RustyUKI checkout here. The immutable upstream source and tests were inspected, not compiled or run. No installable RPM, ISO, actual guest login, graphics, disk deployment or boot timing is claimed. |
+| Graphical login | 6 fixture tests: separate launcher/display, bad account, missing runtime or IPC, Wayland-only session registry, lock dependency and pinned source. Test doubles verify wiring, not authentication or lock security. |
+| Existing Welcome staging | 4 tests. Total **90 passing offline checks** in this environment. Bash syntax and CI YAML were checked separately. Both QEMU plans were inspected. The fixture restart is not a boot. |
+| Native build and boot | **Not verified.** This environment lacks Cargo/rustc, Flutter/Dart, GTK4 and libadwaita development files, Fedora RPM/DNF5, the live media toolchain and QEMU/OVMF. The native target stopped at missing Cargo. Git transport could not fetch a full RustyUKI checkout here. The immutable upstream source and tests were inspected, not compiled or run. No installable RPM, ISO, actual guest login, lock security, graphics, disk deployment or boot timing is claimed. |
 
 ### What still has to happen
 

@@ -69,7 +69,16 @@ class Layers(TestCase):
             p = target / file
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(content)
+        for name in ("greetd", "greetd-greeter", "swaylock"):
+            (target / "usr/lib/pam.d").mkdir(parents=True, exist_ok=True)
+            (target / "usr/lib/pam.d" / name).write_text("fixture only")
         audit.validate(target, False, "strata")
+        pam = target / "usr/lib/pam.d/swaylock"
+        pam.unlink()
+        with self.assertRaisesRegex(ValueError, "PAM"):
+            audit.validate(target, False, "strata")
+        pam.write_text("fixture only")
+        self.assertFalse((live / "usr/libexec/gofr-graphical-greeter").exists())
         shell = target / "usr/bin/strata-shell"
         shell.rename(shell.with_name("disabled"))
         with self.assertRaisesRegex(ValueError, "strata-shell"):
@@ -110,16 +119,21 @@ class Layers(TestCase):
         target = tomllib.loads((SETUP / "greetd.toml").read_text())
         live = tomllib.loads((SETUP / "live/greetd.toml").read_text())
         self.assertNotIn("initial_session", target)
-        self.assertEqual(target["default_session"], live["default_session"])
+        self.assertEqual(target["default_session"], {"user": "greetd",
+                         "command": "/usr/libexec/gofr-graphical-greeter"})
+        self.assertEqual(live["default_session"], {"user": "greetd",
+                         "command": "/usr/bin/agreety --cmd /usr/libexec/gofr-strata-session"})
         self.assertEqual(live["initial_session"]["user"], "gofr-live")
         self.assertEqual(live["initial_session"]["command"], "/usr/libexec/gofr-strata-session")
 
     def test_constrained_runtime_and_socket_metadata_filter(self):
         env = session.session_env({"DISPLAY": ":4", "WAYLAND_DISPLAY": "old",
-                                   "XAUTHORITY": "/tmp/dummy", "XDG_RUNTIME_DIR": str(self.base)})
+                                   "XAUTHORITY": "/tmp/dummy", "GREETD_SOCK": "/run/greetd.sock",
+                                   "XDG_RUNTIME_DIR": str(self.base)})
         self.assertEqual(env["GDK_BACKEND"], "wayland")
         self.assertEqual(env["XDG_SESSION_TYPE"], "wayland")
         self.assertNotIn("DISPLAY", env)
+        self.assertNotIn("GREETD_SOCK", env)
         self.assertNotIn("XAUTHORITY", env)
         self.assertNotIn("WAYLAND_DISPLAY", env)
         (self.base / "wayland-0.lock").touch()
