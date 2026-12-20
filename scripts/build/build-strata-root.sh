@@ -12,11 +12,17 @@ fail() { echo "Strata root: $*" >&2; exit 2; }
 [[ ! -L out && ! -e out/strata-root && ! -L out/strata-root ]] || fail 'use a fresh output tree'
 python3 -IB scripts/build/contract.py check
 python3 -IB scripts/build/prepare.py verify
-: "${STRATA_RPM:?Supply the verified Strata Shell RPM}"
-[[ $STRATA_RPM == /* && -f $STRATA_RPM && ! -L $STRATA_RPM ]] || fail 'provide a regular file by absolute path'
-strata_pin="$(python3 -IB scripts/build/contract.py strata)"
+# Root consumes only the sealed package, never a caller-supplied source
+# checkout or RPM outside the prepared inputs.
+STRATA_RPM="$PWD/out/strata-shell/strata-shell.rpm"
+strata_pin="$(python3 -IB scripts/build/shell_input.py verify)"
 [[ $(sha256sum < "$STRATA_RPM" | cut -d' ' -f1) == "$strata_pin" ]] || fail 'Strata Shell digest mismatch'
 [[ $(rpm -qp --qf '%{NAME}:%{ARCH}' "$STRATA_RPM") == strata-shell:x86_64 ]] || fail 'invalid Strata Shell RPM'
+backend="$(python3 -IB scripts/build/contract.py backend)"
+if [[ $backend == strata-managed-kms ]]; then
+    rpm -qp --provides "$STRATA_RPM" | grep -Fx 'strata-managed-seat = 1' >/dev/null ||
+        fail 'native selection requires a managed-seat Strata RPM'
+fi
 for file in /usr/bin/strata-shell /usr/bin/strata-settings \
     /usr/share/xdg-desktop-portal/strata-portals.conf \
     /usr/share/xdg-desktop-portal/portals/strata.portal; do
@@ -32,6 +38,11 @@ rpm -qp --provides "${rusty[0]}" | grep -Fx 'gofr-rustyuki-sha256 = 1' >/dev/nul
 rpm -qp --provides "${rusty[0]}" | grep -Fx 'gofr-rustyuki-kernel-update = 1' >/dev/null || fail 'missing guarded kernel update'
 [[ $(rpm -qp --qf '%{NAME}:%{VERSION}' "${regreet[0]}") == gofr-regreet:0.5.0 ]] || fail 'unexpected local ReGreet package'
 [[ $(rpm -qp --qf '%{NAME}:%{VERSION}' "${system[0]}") == gofr-strata-system:45.2.0 ]] || fail 'unexpected system package'
+greeter="$(python3 -IB scripts/build/contract.py greeter)"
+if [[ $greeter == cage-wayland-only ]]; then
+    rpm -qp --provides "${regreet[0]}" | grep -Fx 'gofr-regreet-cage-no-x = 1' >/dev/null ||
+        fail 'native greeter package lacks the reviewed private kiosk'
+fi
 work="$(mktemp -d "$PWD/out/.new-installroot-XXXXXXXX")"
 root="$work/root"
 mkdir -p "$root/etc/kernel/install.d" "$root/run"
@@ -68,9 +79,13 @@ if [[ -f $root/usr/lib/systemd/system/ModemManager.service ]]; then
 fi
 python3 -IB scripts/build/audit-strata.py "$root" --session strata
 rpm --root "$root" -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | LC_ALL=C sort > "$work/packages"
-printf 'Strata Shell %s\n' "$strata_pin" > "$work/inputs"
+printf 'Strata Shell %s\nDesktop %s\n' "$strata_pin" "$backend" > "$work/inputs"
+printf 'Strata input %s\n' "$(python3 -IB scripts/build/contract.py strata)" >> "$work/inputs"
 printf 'RustyUKI %s\n' "$(python3 -IB scripts/build/contract.py rustyuki)" >> "$work/inputs"
 printf 'ReGreet %s\n' "$(python3 -IB scripts/build/contract.py regreet)" >> "$work/inputs"
+if [[ $greeter == cage-wayland-only ]]; then
+    printf 'Greeter Cage %s\n' "$(python3 -IB scripts/build/contract.py cage)" >> "$work/inputs"
+fi
 sha256sum "${rusty[0]}" "${system[0]}" "${regreet[0]}" profiles/strata.json >> "$work/inputs"
 mv -T "$work/packages" out/strata-packages.txt
 mv -T "$work/inputs" out/strata-inputs.txt

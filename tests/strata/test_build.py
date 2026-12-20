@@ -27,7 +27,8 @@ class Profile(TestCase):
         packages = args[args.index("install")+1:]
         self.assertEqual(len(set(packages)), len(packages))
         for name in ["dnf5", "kernel-core", "gtk4", "libadwaita", "nautilus", "gnome-calculator",
-                     "gnome-text-editor", "loupe", "papers", "ptyxis", "weston", "greetd", "dracut-live"]:
+                     "gnome-text-editor", "loupe", "papers", "ptyxis", "greetd", "dracut-live",
+                     "wlroots" if "cage_commit" in p["inputs"] else "weston"]:
             self.assertIn(name, packages)
         self.assertIn("--exclude=gnome-shell*", args)
         self.assertIn("--exclude=xorg-x11-server-X*", args)

@@ -14,19 +14,21 @@
     "updates"
   ],
   "inputs": {
-    "strata_sha256": "a844ab0c6e13b62ff4b04b732f7490591419145cb49c1d39a1420d611f5d4365",
+    "strata_tree": "9447cd8b9a9d920b053c338a50c5b9ecdecba4ef",
     "rustyuki_commit": "2850a3007e6a8cb328d459a3eec74052b55675bd",
     "regreet_commit": "290e6f8d65b7034c5b63bc950a20bcf8277ebe5f",
-    "flutter": "3.50.3"
+    "flutter": "3.50.3",
+    "cage_commit": "b7b774ac957b6d8c7b39f0dcb9ebe19de3e8a45d"
   },
   "desktop": {
     "session": "strata",
-    "backend": "weston-drm-kiosk",
+    "backend": "strata-managed-kms",
     "compositor": "/usr/bin/strata-shell",
     "live": "/usr/bin/gofr-installer",
     "installed": "/usr/bin/gofr-welcome",
     "login": "regreet",
-    "locker": "swaylock"
+    "locker": "swaylock",
+    "greeter_backend": "cage-wayland-only"
   },
   "boot": {
     "default": "systemd-boot",
@@ -120,8 +122,7 @@
       "greetd",
       "greetd-selinux",
       "swaylock",
-      "weston",
-      "weston-libs",
+      "wlroots",
       "libseat",
       "libinput",
       "mate-polkit",
@@ -193,6 +194,10 @@
     "rpm-ostree",
     "gofr-welcome",
     "sway",
-    "plasma-workspace"
+    "plasma-workspace",
+    "weston*",
+    "libweston*",
+    "cage",
+    "cage-*"
   ]
 }

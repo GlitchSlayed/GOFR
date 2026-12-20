@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import stat
 import sys
 
 def output(*args):
@@ -21,21 +22,52 @@ def session_receipt(env, live):
     directory = Path(env.get("XDG_RUNTIME_DIR", ""))
     outer = env.get("GOFR_KIOSK_SOCKET", "")
     inner = env.get("WAYLAND_DISPLAY", "")
-    if (not directory.is_absolute() or not re.fullmatch(r"gofr-host-[0-9]+", outer)
-            or not re.fullmatch(r"[a-zA-Z0-9_-]+", inner) or inner == outer):
+    native = env.get("GOFR_NATIVE_ID", "")
+    if not directory.is_absolute() or not re.fullmatch(r"[a-zA-Z0-9_-]+", inner) or inner == outer:
         return {}
-    receipt = directory / ("gofr-ready-" + outer)
+    if native:
+        if outer or not re.fullmatch(r"gofr-native-[a-f0-9]{24}", native):
+            return {}
+    elif not re.fullmatch(r"gofr-host-[0-9]+", outer):
+        return {}
+    receipt = directory / ("gofr-ready-" + (native or outer))
     try:
-        if receipt.is_symlink() or not receipt.is_file() or receipt.stat().st_size > 4096:
+        st = receipt.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_size > 4096:
             return {}
         seen = json.loads(receipt.read_bytes())
     except (OSError, ValueError):
         return {}
-    if (not isinstance(seen, dict) or seen.get("backend") != "weston-drm-kiosk"
+    backend = "strata-managed-kms" if native else "weston-drm-kiosk"
+    if (not isinstance(seen, dict) or seen.get("backend") != backend
             or seen.get("outer") != outer or seen.get("display") != inner
             or seen.get("live") is not live or not isinstance(seen.get("started"), list)):
         return {}
+    if native and (seen.get("native_id") != native or type(seen.get("shell_pid")) is not int
+                   or seen["shell_pid"] <= 1):
+        return {}
     return seen
+
+
+def owns_native_devices(pid, proc=Path("/proc")):
+    """Check our actual shell process, not a different GPU client on the seat."""
+    if type(pid) is not int or pid <= 1:
+        return False
+    process = proc / str(pid)
+    try:
+        if (process.stat().st_uid != os.getuid()
+                or str((process / "exe").readlink()) != "/usr/bin/strata-shell"):
+            return False
+        devices = []
+        for fd in (process / "fd").iterdir():
+            try:
+                devices.append(str(fd.readlink()))
+            except OSError:
+                continue
+        return (any(re.fullmatch(r"/dev/dri/card[0-9]+", name) for name in devices)
+                and any(re.fullmatch(r"/dev/input/event[0-9]+", name) for name in devices))
+    except OSError:
+        return False
 
 
 def route_observed():
@@ -64,7 +96,11 @@ def checks():
     mode = output("findmnt", "-nro", "OPTIONS", "--mountpoint", "/") or ""
     return {
         "Strata compositor": str(Path(shell).resolve()) in procs,
-        "Weston DRM kiosk host (not standalone KMS)": "/usr/bin/weston" in procs,
+        **({"Native Strata DRM and input descriptors": owns_native_devices(seen.get("shell_pid")),
+            "No active greeter or inherited kiosk display": not names & {"weston", "gofr-regreet-cage", "regreet"}
+               and not os.environ.get("GOFR_KIOSK_SOCKET")}
+           if seen.get("backend") == "strata-managed-kms"
+           else {"Weston DRM kiosk host (not standalone KMS)": "/usr/bin/weston" in procs}),
         "Apps on Strata display": bool(seen),
         "Requested startup client spawned": ("/usr/bin/gofr-installer" if live else "/usr/bin/gofr-welcome")
             in seen.get("started", []),

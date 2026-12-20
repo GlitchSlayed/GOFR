@@ -1,5 +1,11 @@
 # GOFR Strata · main refactor and RustyUKI integration report
 
+**Revision note:** This report describes the original alpha and ReGreet
+checkpoints. The [new native default](NATIVE-SESSION.md) implements
+the Strata seat integration and builds the pinned Shell source. The alpha findings
+below still apply to the unchanged stock binary. They are not evidence
+for or against the new runtime path. The native release gate remains open.
+
 **Source and isolated tests, not a boot-tested distribution.** The application
 patch targets the uploaded main snapshot. No user disk, firmware, credential,
 account or remote repository was changed. Use [the runbook](STRATA-SETUP.md)

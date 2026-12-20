@@ -8,7 +8,7 @@ SHELL := /usr/bin/env bash
 help:
 	@echo 'GOFR 45 · Strata · writable Fedora · disposable x86_64 UEFI guest'
 	@echo '  plan              Inspect the exact profile (no changes)'
-	@echo '  doctor            Check builder tools, Shell RPM digest and local source pins'
+	@echo '  doctor            Check builder tools and exact local source or recovery RPM pins'
 	@echo '  doctor-guest      Check only the machine that runs QEMU'
 	@echo '  test              Offline policy, integration and staging checks'
 	@echo '  test-strata-ui    Compile native tests and run Flutter widgets'
@@ -49,6 +49,7 @@ prepare:
 	@test "$$(id -u)" != 0 || { echo 'Prepare as a normal build user.'; exit 2; }
 	@test ! -e out/strata-prepared.json || { echo 'Start with a clean builder.'; exit 2; }
 	$(MAKE) test
+	python3 -IB scripts/build/shell_input.py stage
 	$(MAKE) test-strata-ui
 	$(MAKE) stage
 	./scripts/build/build-strata-rpms.sh

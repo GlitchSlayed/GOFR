@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=GOFR Strata
-Comment=Strata desktop on Wayland (Weston DRM kiosk input host)
+Comment=Strata desktop on Wayland
 Exec=/usr/libexec/gofr-strata-session
 TryExec=/usr/bin/strata-shell

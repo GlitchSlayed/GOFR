@@ -14,9 +14,12 @@ disk. Do not use physical drives, passthrough, reusable firmware or production d
 | Installed guest | ReGreet graphical login via greetd, then the same Strata Shell and the Flutter Welcome tour. | Writable Btrfs `@` and `@home`, normal RPM database, no live user or installer. |
 | Later logins | Welcome only until finished, or when a RustyUKI trial needs attention. | Default systemd-boot until a verified one-time trial is explicitly kept. Direct UKI is optional. |
 
-Strata runs fullscreen on Weston DRM kiosk because the supplied Strata
-alpha lacks a complete standalone input/seat path. Weston is the host
-compositor, not a substitute desktop. GOFR does not start GNOME Shell,
+[Native Strata](docs/NATIVE-SESSION.md) is the default. Neither desktop
+nests under Weston. Installed login runs ReGreet in its own private,
+Wayland-only Cage kiosk, which exits before the user session takes the GPU.
+The stock alpha under Weston is a separate recovery build, never an
+automatic fallback. Native guest validation remains a release gate.
+GOFR does not start GNOME Shell,
 GNOME Session, GDM, Xorg or Xwayland. Native GNOME applications including
 Nautilus, Text Editor, Calculator, Loupe, Papers and Ptyxis are intentional.
 Toolkit dependencies may include X client libraries.

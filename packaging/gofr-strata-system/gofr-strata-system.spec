@@ -1,6 +1,6 @@
 Name:           gofr-strata-system
 Version:        45.2.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        GOFR's installed Strata session, Welcome and boot policy
 License:        MIT AND GPL-3.0-only
 URL:            https://github.com/GlitchSlayed/GOFR
@@ -11,8 +11,15 @@ Requires:       python3 >= 3.12
 Requires:       gofr-rustyuki-sha256 = 1
 Requires:       gofr-rustyuki-kernel-update = 1
 Requires:       strata-shell
+%if 0%{?_gofr_managed_seat}
+Requires:       strata-managed-seat = 1
+%endif
 Requires:       greetd
+%if 0%{?_gofr_native_greeter}
+Requires:       gofr-regreet-cage-no-x = 1
+%else
 Requires:       weston
+%endif
 Requires:       gofr-regreet = 0.5.0
 Requires:       swaylock
 Requires:       gtk3
@@ -56,6 +63,9 @@ test ! -e %{buildroot}/usr/libexec/gofr-deploy
 %files -f files.list
 
 %changelog
+* Sun Dec 20 2026 GOFR contributors <noreply@localhost> - 45.2.0-4
+- Add a gated direct Strata desktop for a pinned managed-seat build.
+
 * Sun Dec 20 2026 GOFR contributors <noreply@localhost> - 45.2.0-3
 - Stage graphical login with a separate session-lock helper.
 

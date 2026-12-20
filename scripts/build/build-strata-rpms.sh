@@ -12,7 +12,17 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work"/{BUILD,RPMS,SOURCES,SPECS,SRPMS,artifacts}
 python3 -IB scripts/build/package-strata.py out/strata-layers/target \
     "$work/SOURCES/gofr-strata-system-45.2.0.tar.gz"
-rpmbuild -bb --define "_topdir $work" packaging/gofr-strata-system/gofr-strata-system.spec
+cmp profiles/strata.json out/strata-layers/target/usr/lib/gofr/strata.json
+backend="$(python3 -IB scripts/build/contract.py backend)"
+spec_args=()
+if [[ $backend == strata-managed-kms ]]; then
+    spec_args+=(--define '_gofr_managed_seat 1')
+fi
+greeter="$(python3 -IB scripts/build/contract.py greeter)"
+if [[ $greeter == cage-wayland-only ]]; then
+    spec_args+=(--define '_gofr_native_greeter 1')
+fi
+rpmbuild -bb --define "_topdir $work" "${spec_args[@]}" packaging/gofr-strata-system/gofr-strata-system.spec
 cp "$work"/RPMS/x86_64/gofr-strata-system-45.2.0-*.x86_64.rpm "$work/artifacts/"
 (cd "$work/artifacts" && sha256sum -- *.rpm > SHA256SUMS)
 mv -T "$work/artifacts" out/strata-system

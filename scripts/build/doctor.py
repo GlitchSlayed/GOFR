@@ -24,8 +24,8 @@ def rpm_matches(path, expected):
         return False
 
 
-def has_commit(repo, pin):
-    if not (repo.is_absolute() and not repo.is_symlink() and repo.is_dir()
+def has_commit(repo, pin, kind="commit"):
+    if kind not in ("commit", "tree") or not (repo.is_absolute() and not repo.is_symlink() and repo.is_dir()
             and re.fullmatch(r"[0-9a-f]{40}", pin)):
         return False
     # Never download an object, honor replacements, discover a parent repo
@@ -34,7 +34,7 @@ def has_commit(repo, pin):
                GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_TERMINAL_PROMPT="0",
                GIT_CEILING_DIRECTORIES=str(repo.parent))
     try:
-        p = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", pin + "^{commit}"],
+        p = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", pin + "^{" + kind + "}"],
                            env=env, capture_output=True, text=True, timeout=10)
         return p.returncode == 0 and p.stdout.strip() == pin
     except (OSError, subprocess.SubprocessError):
@@ -57,8 +57,24 @@ def report():
         Path(os.environ.get("RUSTYUKI_SRC", "")), pins["rustyuki_commit"])
     checks["REGREET_SRC contains " + pins["regreet_commit"]] = has_commit(
         Path(os.environ.get("REGREET_SRC", "")), pins["regreet_commit"])
-    checks["STRATA_RPM SHA-256 " + pins["strata_sha256"]] = rpm_matches(
-        Path(os.environ.get("STRATA_RPM", "")), pins["strata_sha256"])
+    if "strata_tree" in pins:
+        checks["STRATA_SRC contains tree " + pins["strata_tree"]] = has_commit(
+            Path(os.environ.get("STRATA_SRC", "")), pins["strata_tree"], "tree")
+        for dev in ("libseat", "libinput", "libudev", "libdrm", "gbm", "egl", "glesv2",
+                    "wayland-client", "xkbcommon"):
+            checks["Shell: " + dev] = bool(shutil.which("pkg-config")) and subprocess.run(
+                ["pkg-config", "--exists", dev], capture_output=True).returncode == 0
+    else:
+        checks["STRATA_RPM SHA-256 " + pins["strata_sha256"]] = rpm_matches(
+            Path(os.environ.get("STRATA_RPM", "")), pins["strata_sha256"])
+    if "cage_commit" in pins:
+        checks["CAGE_SRC contains " + pins["cage_commit"]] = has_commit(
+            Path(os.environ.get("CAGE_SRC", "")), pins["cage_commit"])
+        for tool in ("meson", "ninja", "readelf", "wayland-scanner"):
+            checks["Greeter: " + tool] = shutil.which(tool) is not None
+        for dev in ("wlroots-0.20", "wayland-server", "wayland-protocols", "xkbcommon"):
+            checks["Greeter: " + dev] = bool(shutil.which("pkg-config")) and subprocess.run(
+                ["pkg-config", "--exists", dev], capture_output=True).returncode == 0
     for pkg in ("gtk4 >= 4.16", "libadwaita-1", "gtk+-3.0", "gstreamer-1.0",
                 "librsvg-2.0", "libseccomp", "pango"):
         checks[pkg] = bool(shutil.which("pkg-config")) and subprocess.run(

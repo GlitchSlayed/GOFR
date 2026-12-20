@@ -25,7 +25,19 @@ git -C "$REGREET_SRC" archive "$pin" | tar x -C "$src"
 )
 tar -C "$work" -czf "$work/SOURCES/ReGreet-0.5.0.tar.gz" ReGreet-0.5.0
 cp packaging/gofr-regreet/gofr-regreet.tmpfiles "$work/SOURCES/"
-rpmbuild --define "_topdir $work" -ba packaging/gofr-regreet/gofr-regreet.spec
+greeter="$(python3 -IB scripts/build/contract.py greeter)"
+spec_args=()
+if [[ $greeter == cage-wayland-only ]]; then
+    : "${CAGE_SRC:?Supply the pinned local Cage Git source checkout}"
+    [[ $CAGE_SRC == /* && -d $CAGE_SRC && ! -L $CAGE_SRC ]] || exit 2
+    cage_pin="$(python3 -IB scripts/build/contract.py cage)"
+    [[ $(git -C "$CAGE_SRC" rev-parse --verify "$cage_pin^{commit}") == "$cage_pin" ]] ||
+        { echo 'Local Cage checkout lacks the pinned commit.' >&2; exit 2; }
+    git -C "$CAGE_SRC" archive --format=tar.gz --prefix=cage-0.3.1/ \
+        --output="$work/SOURCES/cage-0.3.1.tar.gz" "$cage_pin"
+    spec_args+=(--define '_gofr_native_greeter 1')
+fi
+rpmbuild --define "_topdir $work" "${spec_args[@]}" -ba packaging/gofr-regreet/gofr-regreet.spec
 cp "$work"/RPMS/x86_64/gofr-regreet-0.5.0-*.x86_64.rpm "$work"/SRPMS/gofr-regreet-0.5.0-*.src.rpm "$work/artifacts/"
 (cd "$work/artifacts" && sha256sum -- *.rpm > SHA256SUMS)
 mv -T "$work/artifacts" out/gofr-regreet

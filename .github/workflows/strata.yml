@@ -14,6 +14,10 @@ jobs:
         with:
           persist-credentials: false
       - run: make test
+      - name: Check shipped session is native and Weston-free
+        run: |
+          test "$(python3 -IB scripts/build/contract.py backend)" = strata-managed-kms
+          test "$(python3 -IB scripts/build/contract.py greeter)" = cage-wayland-only
   rustyuki:
     runs-on: ubuntu-24.04
     steps:
@@ -47,13 +51,22 @@ jobs:
         run: |
           dnf5 install -y git make python3 cargo rust gcc rpm-build systemd-rpm-macros \
             shadow-utils util-linux tar gzip gtk4-devel glib2-devel pkgconf-pkg-config \
-            gstreamer1-devel pango-devel librsvg2-devel libseccomp-devel
+            gstreamer1-devel pango-devel librsvg2-devel libseccomp-devel meson ninja-build binutils \
+            'pkgconfig(wlroots-0.20)' wayland-devel wayland-protocols-devel libxkbcommon-devel
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Read reviewed greeter pin
         id: source
-        run: echo "commit=$(python3 -IB scripts/build/contract.py regreet)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "commit=$(python3 -IB scripts/build/contract.py regreet)" >> "$GITHUB_OUTPUT"
+          echo "cage=$(python3 -IB scripts/build/contract.py cage)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          repository: cage-kiosk/cage
+          ref: ${{ steps.source.outputs.cage }}
+          path: upstream-cage
+          persist-credentials: false
       - uses: actions/checkout@v6
         with:
           repository: rharish101/ReGreet
@@ -65,12 +78,14 @@ jobs:
           set -eu
           useradd --create-home gofr-ci
           work=$(mktemp -d)
-          cp -a profiles scripts packaging src upstream-regreet "$work/"
+          cp -a profiles scripts packaging src upstream-regreet upstream-cage "$work/"
           chown -R gofr-ci:gofr-ci "$work"
           cd "$work"
-          runuser -u gofr-ci -- env REGREET_SRC="$work/upstream-regreet" ./scripts/build/build-gofr-regreet.sh
+          runuser -u gofr-ci -- env CAGE_SRC="$work/upstream-cage" REGREET_SRC="$work/upstream-regreet" ./scripts/build/build-gofr-regreet.sh
           (cd out/gofr-regreet && sha256sum -c SHA256SUMS)
           rpm -qpl out/gofr-regreet/*.x86_64.rpm | grep -Fx /usr/bin/regreet
+          rpm -qpl out/gofr-regreet/*.x86_64.rpm | grep -Fx /usr/libexec/gofr-regreet-cage
+          rpm -qp --provides out/gofr-regreet/*.x86_64.rpm | grep -Fx 'gofr-regreet-cage-no-x = 1'
   native:
     runs-on: ubuntu-24.04
     container: registry.fedoraproject.org/fedora:45

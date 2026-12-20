@@ -53,13 +53,15 @@ class Layers(TestCase):
                 self.assertEqual(action.find("defaults/allow_inactive").text, "no")
                 active = action.find("defaults/allow_active").text
                 self.assertEqual(active, "no" if layer == live else "auth_admin")
-        for file in audit.PROGRAMS + ("usr/bin/strata-shell",):
+        private = json.loads((target / "usr/lib/gofr/strata.json").read_bytes())["desktop"].get(
+            "greeter_backend") == "cage-wayland-only"
+        for file in audit.programs(private) + ("usr/bin/strata-shell",):
             p = target / file
             if not p.exists():
                 p.parent.mkdir(exist_ok=True, parents=True)
                 p.touch(mode=0o755)
         for file, content in {
-            "usr/lib64/weston/kiosk-shell.so": "fixture",
+            **({} if private else {"usr/lib64/weston/kiosk-shell.so": "fixture"}),
             "usr/share/xdg-desktop-portal/portals/strata.portal": "[portal]\n",
             "usr/share/xdg-desktop-portal/strata-portals.conf": "[preferred]\n",
             "etc/passwd": "root:x:0:0:root:/root:/bin/bash\n",
@@ -158,7 +160,7 @@ class Layers(TestCase):
             app.args = ["/usr/bin/gofr-installer" if live else "/usr/bin/gofr-welcome"]
             app.poll.return_value = 0
             agent.poll.return_value = 0
-            env = {"XDG_RUNTIME_DIR": str(self.base), "GOFR_KIOSK_SOCKET": "gofr-host",
+            env = {"XDG_RUNTIME_DIR": str(self.base), "GOFR_KIOSK_SOCKET": "gofr-host-123",
                    "WAYLAND_DISPLAY": "wayland-4", "XDG_CURRENT_DESKTOP": "Strata:GNOME"}
             with mock.patch.object(session, "socket_owned", return_value=True), \
                     mock.patch.object(session, "probe", return_value=True), \
@@ -171,7 +173,7 @@ class Layers(TestCase):
             self.assertEqual(launch.call_args.kwargs["env"]["WAYLAND_DISPLAY"], "wayland-4")
             self.assertNotIn("GNOME", launch.call_args.kwargs["env"]["XDG_CURRENT_DESKTOP"])
             app.terminate.assert_not_called()
-            receipt = self.base / "gofr-ready-gofr-host"
+            receipt = self.base / "gofr-ready-gofr-host-123"
             self.assertEqual(json.loads(receipt.read_bytes())["live"], live)
             receipt.unlink()
 

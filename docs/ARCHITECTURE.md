@@ -59,7 +59,7 @@ login. Both roots must contain Welcome.
 ## Login and lock are separate
 
 On installed boots, greetd executes `gofr-graphical-greeter` as Fedora's
-unprivileged `greetd` account in its own PAM session. A dedicated Weston
+unprivileged `greetd` account in its own PAM session. A dedicated Wayland-only Cage (Weston only in recovery builds)
 DRM kiosk has a private socket in that account's login runtime; it watches
 its only client and exits when ReGreet exits. ReGreet communicates with
 greetd's existing IPC; it cannot provide authorization to the installer or
@@ -82,9 +82,12 @@ replace the login adapter and the native lock integration independently.
 ## Desktop session
 
 The greetd command and Wayland desktop file both point at
-`gofr-strata-session`. It starts Weston with DRM and kiosk-shell, then a
+`gofr-strata-session`. The default [managed-seat profile](NATIVE-SESSION.md)
+starts Strata directly. It rejects desktop parents, requests logind ownership,
+and withholds launch until every active output has presented. On the supplied
+stock alpha only, the wrapper starts Weston with DRM and kiosk-shell, then a
 fullscreen Strata child on that private host socket. The Strata
-`--command` callback must establish a *different*, user-owned Wayland display.
+`--command` callback must establish a user-owned Wayland display (distinct from the host when nested).
 Only the callback imports that display into the user bus and launches a
 PolicyKit agent and the appropriate startup client. No polling daemon relaunches
 a closed window. On compositor exit, the wrapper closes the hosted session.

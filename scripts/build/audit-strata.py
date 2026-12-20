@@ -3,6 +3,7 @@
 """Reject sessions, forbidden packages and host state before packing either root."""
 from pathlib import Path
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -15,7 +16,7 @@ DENY = re.compile(
 REQUIRED = {"nautilus", "gnome-text-editor", "gnome-calculator", "loupe", "papers", "ptyxis",
             "xdg-desktop-portal", "xdg-desktop-portal-gtk", "greetd", "NetworkManager",
             "rustyuki", "strata-shell", "weston", "weston-libs", "dnf5", "gofr-strata-system",
-            "gofr-regreet", "swaylock", "greetd-selinux"}
+            "gofr-regreet", "swaylock", "greetd-selinux", "libseat"}
 PROGRAMS = (
     "usr/libexec/gofr-graphical-greeter", "usr/libexec/gofr-regreet-client",
     "usr/bin/regreet", "usr/bin/swaylock", "usr/bin/gofr-check-session", "usr/libexec/gofr-strata-session", "usr/libexec/gofr-strata-ready",
@@ -37,10 +38,26 @@ def check(condition, msg):
         raise ValueError(msg)
 
 
-def validate_packages(pkgs):
+def required_packages(private):
+    if private:
+        return (REQUIRED - {"weston", "weston-libs"}) | {"wlroots"}
+    return REQUIRED
+
+
+def programs(private):
+    if private:
+        return tuple(p for p in PROGRAMS if p != "usr/bin/weston") + ("usr/libexec/gofr-regreet-cage",)
+    return PROGRAMS
+
+
+def validate_packages(pkgs, private=False):
     denied = sorted(pkg for pkg in pkgs if DENY.match(pkg))
     check(not denied, "Forbidden desktop, fallback or conflicting RPM: " + ", ".join(denied))
-    check(REQUIRED <= pkgs, "Missing native packages: " + ", ".join(sorted(REQUIRED - pkgs)))
+    required = required_packages(private)
+    if private:
+        check(not any(p.startswith(("weston", "libweston", "cage-")) or p == "cage" for p in pkgs),
+              "Unexpected stock kiosk in Weston-free image")
+    check(required <= pkgs, "Missing native packages: " + ", ".join(sorted(required - pkgs)))
 
 
 def validate(root, live, session):
@@ -49,10 +66,21 @@ def validate(root, live, session):
     check((root / "usr/lib/gofr/strata.json").read_bytes() == profile.read_bytes(), "Profile mismatch")
     check((root / "usr/lib/systemd/system/gofr-boot-observe.service").is_file(), "Missing boot observer")
     setup = profile.parents[1] / "src/strata-setup"
+    private = json.loads(profile.read_bytes())["desktop"].get("greeter_backend") == "cage-wayland-only"
+    ini = root / "etc/greetd/gofr-greeter.ini"
+    if private:
+        for name in ("usr/bin/weston", "usr/bin/cage", "usr/lib64/weston", "etc/greetd/gofr-greeter.ini"):
+            check(not os.path.lexists(root / name), "Unexpected kiosk artifact: " + name)
+    else:
+        check(ini.read_bytes() == (setup / "gofr-greeter.ini").read_bytes(), "Wrong kiosk configuration")
+        check((root / "usr/lib64/weston/kiosk-shell.so").is_file(), "Missing Weston kiosk module")
+        check(not os.path.lexists(root / "usr/libexec/gofr-regreet-cage"), "Unexpected private kiosk")
     for source, destination in (
-        ("gofr-greeter.ini", "etc/greetd/gofr-greeter.ini"),
+        ("session.py", "usr/libexec/gofr-strata-session"),
+        ("session.py", "usr/libexec/gofr-strata-ready"),
+        ("diagnose.py", "usr/bin/gofr-check-session"),
         ("gofr-regreet.toml", "etc/greetd/gofr-regreet.toml"),
-        ("greeter.sh", "usr/libexec/gofr-graphical-greeter"),
+        ("greeter-native.sh" if private else "greeter.sh", "usr/libexec/gofr-graphical-greeter"),
         ("regreet-client.sh", "usr/libexec/gofr-regreet-client"),
         ("50-gofr-greetd.conf", "usr/lib/systemd/system/greetd.service.d/50-gofr.conf"),
         ("90-gofr-kernel.conf", "usr/lib/kernel/install.conf.d/90-gofr.conf"),
@@ -61,7 +89,7 @@ def validate(root, live, session):
     ):
         check((setup / source).read_bytes() == (root / destination).read_bytes(),
               "Unexpected installed policy: " + destination)
-    for file in PROGRAMS:
+    for file in programs(private):
         p = root / file
         check(p.resolve().is_relative_to(root) and p.is_file() and os.access(p, os.X_OK),
               "Missing or unsafe executable: " + file)
@@ -74,7 +102,7 @@ def validate(root, live, session):
         check(not list((root / directory).glob("*.desktop")), "Unexpected session: " + directory)
     sessions = [p.name for p in (root / "usr/share/wayland-sessions").glob("*.desktop")]
     check(sessions == [session + ".desktop"], f"Expected only the Strata session, got {sessions}")
-    for file in ("usr/lib64/weston/kiosk-shell.so", "usr/share/xdg-desktop-portal/portals/strata.portal",
+    for file in ("usr/share/xdg-desktop-portal/portals/strata.portal",
                  "usr/share/xdg-desktop-portal/strata-portals.conf",
                  "usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.strata.service"):
         check((root / file).is_file(), "Missing session integration: " + file)
@@ -114,7 +142,21 @@ def main():
         validate(root, args.live, args.session)
         names = subprocess.check_output(["rpm", "--root", str(root), "-qa", "--qf", "%{NAME}\n"],
                                         text=True).splitlines()
-        validate_packages(set(names))
+        data = json.loads((root / "usr/lib/gofr/strata.json").read_bytes())
+        private = data["desktop"].get("greeter_backend") == "cage-wayland-only"
+        validate_packages(set(names), private)
+        if private:
+            provides = subprocess.check_output(["rpm", "--root", str(root), "-q", "--provides",
+                                                "gofr-regreet"], text=True).splitlines()
+            check("gofr-regreet-cage-no-x = 1" in provides, "Missing private greeter capability")
+            symbols = subprocess.check_output(["readelf", "--dyn-syms", "--wide",
+                                               str(root / "usr/libexec/gofr-regreet-cage")], text=True)
+            check("wlr_backend_" in symbols and not re.search("wlr_xwayland|xcb_connect|XOpenDisplay",
+                                                            symbols, re.I), "Wrong greeter backend")
+        if data["desktop"]["backend"] == "strata-managed-kms":
+            provides = subprocess.check_output(["rpm", "--root", str(root), "-q", "--provides",
+                                                "strata-shell"], text=True).splitlines()
+            check("strata-managed-seat = 1" in provides, "Installed shell lacks managed-seat capability")
     except (OSError, KeyError, ValueError, subprocess.SubprocessError) as e:
         parser.error(str(e))
     print("Profile audit OK:", "live" if args.live else "installed", len(names), "packages")

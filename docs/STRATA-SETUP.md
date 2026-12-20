@@ -13,18 +13,18 @@ that revision. The patch includes the removal of obsolete build paths and
 embedded EFI binaries. Do not apply the old Welcome-branch patch first.
 
 **Choose one file.** The commands below use the cumulative main patch. If
-you have already applied `GOFR-main-RustyUKI.patch` exactly, use
-`GOFR-RustyUKI-to-ReGreet.patch` instead in both the apply and reverse
+you have already applied `GOFR-main-ReGreet.patch` exactly, use
+`GOFR-ReGreet-to-native-default-r6.patch` instead in both the apply and reverse
 commands. The expected previous index tree (`git write-tree`) is
-`9b4bf48732124ce3dc00019a8c2db9ddc9153e0b`. Do not apply the incremental
+`11cc10df5c783b32b78361f8a126dcc14a126d52`. Do not apply the incremental
 patch on top of the new cumulative one. Keep patch files outside the worktree
 or supply their full paths.
 
 ```sh
 git status --short
 git rev-parse HEAD
-git apply --check --index GOFR-main-ReGreet.patch
-git apply --index GOFR-main-ReGreet.patch
+git apply --check --index GOFR-main-6bfb0006-native-default-r6.patch
+git apply --index GOFR-main-6bfb0006-native-default-r6.patch
 git diff --cached --check
 git diff --cached --stat
 make plan
@@ -33,7 +33,7 @@ make test
 
 No local commits are required to test it. To back out the patch while its
 staged changes remain unmodified, first run
-`git apply --reverse --check --index GOFR-main-ReGreet.patch`,
+`git apply --reverse --check --index GOFR-main-6bfb0006-native-default-r6.patch`,
 then use the same command without `--check`. If the check fails, do not
 force it or discard your own changes.
 
@@ -47,6 +47,8 @@ overrides. These packages are a starting list, not a verified DNF resolution:
 ```sh
 sudo dnf5 install git make gcc gcc-c++ python3 rust cargo rpm-build systemd-rpm-macros \
   pkgconf-pkg-config gtk3-devel gtk4-devel libadwaita-devel clang cmake ninja-build \
+  meson 'pkgconfig(wlroots-0.20)' wayland-devel wayland-protocols-devel libxkbcommon-devel \
+  libseat-devel libinput-devel systemd-devel libdrm-devel mesa-libgbm-devel libglvnd-devel \
   tar zip unzip xz curl binutils rsync diffutils desktop-file-utils \
   dracut dracut-live systemd-ukify systemd-boot-unsigned mtools dosfstools \
   squashfs-tools xorriso policycoreutils openssl \
@@ -55,12 +57,12 @@ sudo dnf5 install git make gcc gcc-c++ python3 rust cargo rpm-build systemd-rpm-
 
 Use the Linux Flutter SDK **3.50.3** on PATH. The CI workflow checks the
 SDK archive digest. Supply the reviewed [Strata Shell](https://github.com/GlitchSlayed/Strata-Shell)
-RPM and a local [RustyUKI](https://github.com/GlitchSlayed/RustyUKI) Git
+r3 Git tree from the [native build instructions](NATIVE-SESSION.md) and a local [RustyUKI](https://github.com/GlitchSlayed/RustyUKI) Git
 checkout containing `2850a3007e6a8cb328d459a3eec74052b55675bd`.
-The RPM is checked against `profiles/strata.json`. Do not set an arbitrary
+The source tree is checked against `profiles/strata.json`. Do not set an arbitrary
 hash in the environment. Review any input change as a source change.
 
-Fedora provides greetd, Weston and swaylock. GOFR builds its own ReGreet
+Fedora provides greetd and swaylock. GOFR builds its own ReGreet
 RPM from the [upstream 0.5.0 commit](https://github.com/rharish101/ReGreet/commit/290e6f8d65b7034c5b63bc950a20bcf8277ebe5f),
 not an unofficial Fedora binary or another distro's package. Clone the
 official ReGreet repository locally with that commit available. ReGreet needs
@@ -68,23 +70,29 @@ GTK 4.16 or newer. The installer still uses its own Yaru styling.
 
 ## Build
 
+The checked-in profile builds native Strata and a private Cage for ReGreet.
+Follow [the pinned Shell source instructions](NATIVE-SESSION.md) first.
+
 From a fresh checkout with no prepared output, as a normal build user:
 
 ```sh
 umask 022
-export STRATA_RPM=/absolute/path/to/strata-shell-0.1.0-alpha.1-fc45.x86_64.rpm
+unset STRATA_RPM
+export STRATA_SRC=/absolute/path/to/Strata-Shell
+export CAGE_SRC=/absolute/path/to/cage
 export RUSTYUKI_SRC=/absolute/path/to/RustyUKI
 export REGREET_SRC=/absolute/path/to/ReGreet
 make doctor
 make prepare
 make verify-prepared
+(cd out/strata-shell && sha256sum -c SHA256SUMS)
 (cd out/strata-rustyuki && sha256sum -c SHA256SUMS)
 (cd out/strata-system && sha256sum -c SHA256SUMS)
 (cd out/gofr-regreet && sha256sum -c SHA256SUMS)
 ```
 
-`make doctor` checks builder tools, the exact RPM digest and both local source
-commits, without fetching or requiring QEMU. It is not a dependency solver.
+`make doctor` checks builder tools, the exact Shell tree and all upstream
+source commits, without fetching or requiring QEMU. It is not a dependency solver.
 `make doctor-guest` instead checks only the machine used to run the test VM.
 The first preparation needs upstream Cargo sources and Flutter dependencies.
 RustyUKI is archived from the pinned commit, vendored with its lockfile and
@@ -102,7 +110,7 @@ invalidates the receipt. Do not reuse an output directory or reseal stale files.
 Only inside the same dedicated disposable builder:
 
 ```sh
-sudo --preserve-env=STRATA_RPM make compose
+sudo make compose
 (cd out && sha256sum -c gofr-45-strata-live-x86_64.iso.sha256)
 ```
 
@@ -133,10 +141,10 @@ boot parameters, user, firmware and disk conditions.
    command line and SHA-256 manifest, then places it on a dynamically sized
    FAT EFI El Torito image with systemd-boot. The read-only live lower layer
    gets a temporary writable overlay. This is *not* the installed OS model.
-4. greetd starts the **same** session wrapper for both profiles. Weston
+4. greetd starts the **same** session wrapper for both profiles. On the stock alpha only, Weston
    runs with DRM, libseat/logind, no user config, a private host socket and
-   kiosk-shell only. Strata runs fullscreen on top. Its own `--command`
-   callback verifies an inner display distinct from the host with
+   kiosk-shell only. Strata runs fullscreen on top. Native builds start Strata directly on DRM. Its own `--command`
+   callback verifies a private display (distinct from the host when nested) with
    `wayland-info`, imports the display into the shared user bus, starts
    a PolicyKit agent and opens exactly one startup client. The desktop is
    owned by the session, not by either app. No fallback into a different DE.
