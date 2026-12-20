@@ -22,7 +22,7 @@ jobs:
         run: |
           dnf5 install -y git cargo rust gcc gcc-c++ pkgconf-pkg-config make python3 \
             gtk4-devel libadwaita-devel gtk3-devel clang cmake ninja-build unzip rpm-build \
-            xz zip tar glibc-langpack-en
+            xz zip tar glibc-langpack-en which
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
